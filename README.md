@@ -1,4 +1,4 @@
-# Running the Application
+## Running the Application
 
 The application is hosted on Streamlit Community Cloud and can be accessed using the following link:
 
