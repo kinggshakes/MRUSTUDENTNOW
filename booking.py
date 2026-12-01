@@ -1,4 +1,4 @@
-@@ -1 +1,345 @@
+
 ##
 """Scheduling & Booking page for MRU Student Now (phase 1).
 
