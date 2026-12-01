@@ -33,8 +33,7 @@ def account():
 
 
 def browse():
-    st.header("Browse Listings")
-    listings.render(st.session_state.user)
+    listings.render
 
 
 def dashboard():
