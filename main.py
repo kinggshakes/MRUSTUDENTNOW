@@ -1,40 +1,45 @@
 #Your homepage and navigation
 import streamlit as st
 
-st.set_page_config(page_title="MRU Student Now", layout="wide")
+# Import teammates' modules
+import accounts
+import listings
+import booking
 
+st.set_page_config(
+    page_title="MRU Student Now",
+    page_icon="🎓",
+    layout="wide"
+)
 
-def _render_of(module_name):
-    try:
-        module = __import__(module_name)
-    except Exception as exc:
-        return exc
-    render = getattr(module, "render", None)
-    if callable(render):
-        return render
-    return None
+# Shared login state
+if "user" not in st.session_state:
+    st.session_state.user = None
 
+st.title("MRU Student Now")
+st.write("Find tutors, share skills, and book learning sessions.")
 
-pages = ["Home", "Listings"]
-renders = {"Listings": _render_of("listings")}
+# Navigation tabs
+home, account, dashboard, calendar = st.tabs([
+    "Home",
+    "My Account",
+    "Tutor Dashboard",
+    "Scheduling & Booking"
+])
 
-for label, module_name in (("Accounts", "accounts"), ("Booking", "booking")):
-    found = _render_of(module_name)
-    if callable(found):
-        pages.append(label)
-        renders[label] = found
+with home:
+    st.header("Welcome to MRU Student Now!")
+    st.write(
+        "Connect with other students for tutoring, "
+        "programming assistance, and practical skill lessons."
+    )
 
-st.sidebar.title("MRU Student Now")
-page = st.sidebar.radio("Navigate", pages)
+with account:
+    accounts.render()
 
-if page == "Home":
-    st.title("MRU Student Now")
-    st.write("Your homepage and navigation")
-else:
-    render = renders.get(page)
-    if isinstance(render, Exception):
-        st.error(f"Could not open {page}: {render}")
-    elif not callable(render):
-        st.info(f"{page} is not ready yet.")
-    else:
-        render()
+with dashboard:
+    listings.render(st.session_state.user)
+
+with calendar:
+    booking.render(st.session_state.user)
+
