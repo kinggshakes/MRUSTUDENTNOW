@@ -67,7 +67,7 @@ def render(user=None):
     if is_tutor:
         with tabs[2]:
             _render_availability(user)
-if user is None:
+    if user is None:
     if "guest_id" not in st.session_state:
         import uuid
         st.session_state.guest_id = "guest_" + uuid.uuid4().hex
