@@ -1,9 +1,9 @@
 import streamlit as st
 
 # Import teammates' modules
-# import accounts
+import accounts
 import listings
-# import booking
+import booking
 
 st.set_page_config(
     page_title="MRU Student Now",
@@ -26,17 +26,26 @@ def home():
         "programming assistance, and practical skill lessons."
     )
 
+
 def account():
     st.header("My Account")
-    # accounts.render()
+    accounts.render()
+
+
+def browse():
+    st.header("Browse Listings")
+    listings.render(st.session_state.user)
+
 
 def dashboard():
     st.header("Tutor Dashboard")
-    # listings.render(st.session_state.user)
+    st.write("Create and manage your tutoring listings.")
+    # Connect tutor management function here
+
 
 def calendar():
     st.header("Scheduling & Booking")
-    # booking.render(st.session_state.user)
+    booking.render(st.session_state.user)
 
 
 # Sidebar title
@@ -44,10 +53,21 @@ st.sidebar.title("🎓 MRU Student Now")
 
 # Navigation bar
 nav = st.navigation([
-    st.Page(home, title="Home", icon=":material/home:"),
-    st.Page(account, title="My Account", icon=":material/person:"),
-    st.Page(dashboard, title="Tutor Dashboard", icon=":material/dashboard:"),
-    st.Page(calendar, title="Scheduling & Booking", icon=":material/calendar_month:")
+    st.Page(home, title="Home",
+            icon=":material/home:"),
+
+    st.Page(browse, title="Browse Listings",
+            icon=":material/search:"),
+
+    st.Page(account, title="My Account",
+            icon=":material/person:"),
+
+    st.Page(dashboard, title="Tutor Dashboard",
+            icon=":material/dashboard:"),
+
+    st.Page(calendar, title="Scheduling & Booking",
+            icon=":material/calendar_month:")
+
 ], position="sidebar")
 
 nav.run()
