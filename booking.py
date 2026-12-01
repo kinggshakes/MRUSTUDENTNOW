@@ -23,14 +23,50 @@ def render(user=None):
     db.init_db()
 
     st.title("Scheduling & Booking")
-    st.caption("Book a tutoring session with another MRU student, or post your own times.")
+    st.caption(
+        "Book a tutoring session with another MRU student, "
+        "or post your own times."
+    )
 
     notice = st.session_state.pop("booking_notice", None)
+
     if notice:
         st.success(notice)
 
     user = _user_info(user)
 
+    # Allow guest access
+    if user is None:
+        import uuid
+
+        if "guest_id" not in st.session_state:
+            st.session_state.guest_id = "guest_" + uuid.uuid4().hex
+
+        user = {
+            "username": st.session_state.guest_id,
+            "name": "Guest",
+            "email": "",
+            "role": "Student"
+        }
+
+    is_tutor = user["role"] in TUTOR_ROLES
+
+    names = ["Find a session", "My bookings"]
+
+    if is_tutor:
+        names.append("My availability")
+
+    tabs = st.tabs(names)
+
+    with tabs[0]:
+        _render_find(user)
+
+    with tabs[1]:
+        _render_my_bookings(user)
+
+    if is_tutor:
+        with tabs[2]:
+            _render_availability(user)
 if user is None:
     if "guest_id" not in st.session_state:
         import uuid
