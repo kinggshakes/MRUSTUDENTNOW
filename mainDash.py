@@ -198,6 +198,45 @@ def home():
         f"{' '.join(indicators)}</p>",
         unsafe_allow_html=True
     )
+        # Explore Marketplace button
+    st.write("")
+
+    left, center, right = st.columns([1, 2, 1])
+
+    with center:
+        if st.button(
+            "Explore Marketplace",
+            icon=":material/explore:",
+            key="explore",
+            use_container_width=True
+        ):
+            st.switch_page(browse_page)
+
+    st.write("")
+
+    # Create Account card
+    with st.container(key="create_account_card"):
+
+        st.markdown("## Create an Account")
+
+        st.write(
+            "Join the MRU student community. "
+            "Discover opportunities, share your skills "
+            "and connect with other students."
+        )
+
+        if st.button(
+            "Get Started",
+            icon=":material/person_add:",
+            key="create_account"
+        ):
+            st.switch_page(account_page)
+
+        if st.button(
+            "Already have an account? Sign in",
+            key="sign_in"
+        ):
+            st.switch_page(account_page)
 
 
 # -----------------------------------
