@@ -2,7 +2,7 @@ import streamlit as st
 
 # Import teammates' modules
 # import accounts
-# import listings
+import listings
 # import booking
 
 st.set_page_config(
