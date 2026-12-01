@@ -18,3 +18,4 @@
 Teammates should develop their assigned features within their respective Python files. There is no need to run each file separately.
 
 To preview changes, save the modified file and select **Always rerun** in Streamlit to enable automatic updates.
+https://mrustudentnow-l5s535gyrpghpreotxvnsx.streamlit.app/
