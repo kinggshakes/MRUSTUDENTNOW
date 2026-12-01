@@ -1,4 +1,4 @@
-## Running the Application
+# Running the Application
 
 1. Install Streamlit if it is not already installed:
    ```bash
