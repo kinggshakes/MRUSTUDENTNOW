@@ -30,10 +30,18 @@ def render(user=None):
         st.success(notice)
 
     user = _user_info(user)
-    if user is None:
-        st.info("Sign in on the **My Account** page to book a session. Here's what's open right now:")
-        _render_find(None)
-        return
+
+if user is None:
+    if "guest_id" not in st.session_state:
+        import uuid
+        st.session_state.guest_id = "guest_" + uuid.uuid4().hex
+
+    user = {
+        "username": st.session_state.guest_id,
+        "name": "Guest",
+        "email": "",
+        "role": "Student"
+    }
 
     is_tutor = user["role"] in TUTOR_ROLES
     names = ["Find a session", "My bookings"]
@@ -206,9 +214,8 @@ def _render_find(user):
                     "Book",
                     key=f"book_{slot['id']}",
                     type="primary",
-                    disabled=user is None,
                     use_container_width=True,
-                )
+)
             if clicked:
                 _confirm_booking(slot, user)
 
