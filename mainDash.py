@@ -33,7 +33,7 @@ def account():
 
 
 def browse():
-    st.write(listings.render)
+    listings.render()
 
 
 def dashboard():
