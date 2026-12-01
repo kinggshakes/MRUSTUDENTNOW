@@ -1,3 +1,5 @@
+@@ -1 +1,345 @@
+##
 """Scheduling & Booking page for MRU Student Now (phase 1).
 
 mainDash.py calls render(st.session_state.user).
@@ -23,61 +25,17 @@ def render(user=None):
     db.init_db()
 
     st.title("Scheduling & Booking")
-    st.caption(
-        "Book a tutoring session with another MRU student, "
-        "or post your own times."
-    )
+    st.caption("Book a tutoring session with another MRU student, or post your own times.")
 
     notice = st.session_state.pop("booking_notice", None)
-
     if notice:
         st.success(notice)
 
     user = _user_info(user)
-
-    # Allow guest access
     if user is None:
-        import uuid
-
-        if "guest_id" not in st.session_state:
-            st.session_state.guest_id = "guest_" + uuid.uuid4().hex
-
-        user = {
-            "username": st.session_state.guest_id,
-            "name": "Guest",
-            "email": "",
-            "role": "Student"
-        }
-
-    is_tutor = user["role"] in TUTOR_ROLES
-
-    names = ["Find a session", "My bookings"]
-
-    if is_tutor:
-        names.append("My availability")
-
-    tabs = st.tabs(names)
-
-    with tabs[0]:
-        _render_find(user)
-
-    with tabs[1]:
-        _render_my_bookings(user)
-
-    if is_tutor:
-        with tabs[2]:
-            _render_availability(user)
-    if user is None:
-    if "guest_id" not in st.session_state:
-        import uuid
-        st.session_state.guest_id = "guest_" + uuid.uuid4().hex
-
-    user = {
-        "username": st.session_state.guest_id,
-        "name": "Guest",
-        "email": "",
-        "role": "Student"
-    }
+        st.info("Sign in on the **My Account** page to book a session. Here's what's open right now:")
+        _render_find(None)
+        return
 
     is_tutor = user["role"] in TUTOR_ROLES
     names = ["Find a session", "My bookings"]
@@ -250,8 +208,9 @@ def _render_find(user):
                     "Book",
                     key=f"book_{slot['id']}",
                     type="primary",
+                    disabled=user is None,
                     use_container_width=True,
-)
+                )
             if clicked:
                 _confirm_booking(slot, user)
 
