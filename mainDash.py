@@ -1,11 +1,13 @@
-import streamlit as st
+import html
 import base64
 from pathlib import Path
+
+import streamlit as st
 
 # Import teammates' modules
 import accounts
 import listings
-
+import messages
 import booking
 
 st.set_page_config(
@@ -44,9 +46,9 @@ st.markdown("""
 
 /* Navigation buttons */
 [data-testid="stSidebar"] [data-testid="stPageLink"] a {
-    font-size: 18px;
-    min-height: 55px;
-    padding: 12px;
+    font-size: 16px;
+    min-height: 44px;
+    padding: 8px 12px;
     border-radius: 10px;
     background-color: #1B3152;
     margin-bottom: 8px;
@@ -62,6 +64,31 @@ st.markdown("""
     font-size: 17px;
     min-height: 45px;
     border-radius: 10px;
+}
+
+/* Keep the last nav link clear of the pinned sign-out button */
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    padding-bottom: 90px;
+}
+
+/* Signed-in identity */
+.me-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #142849;
+    border: 1px solid #304B70;
+    margin: 4px 0 12px;
+}
+.me-name {
+    font-weight: 700;
+    line-height: 1.2;
+}
+.me-handle {
+    opacity: 0.75;
+    font-size: 0.85rem;
 }
 
 /* Sign out container */
@@ -87,6 +114,21 @@ st.markdown("""
     min-width: 160px;
 }
 
+.st-key-create_account_card {
+    border: 1px solid #304B70;
+    border-radius: 16px;
+    padding: 8px 18px 18px;
+    background: #142849;
+}
+
+.slide-kicker {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -110,54 +152,71 @@ def previous_slide():
 def home():
 
     st.title("MRU Student Now")
+    st.caption("The student marketplace for Mount Royal. Buy, book, and message people who are already on campus.")
 
-    # Editable slideshow content
+    # Editable slideshow content. Drop a jpg in assets/ to replace the gradient.
     slides = [
         {
             "image": "assets/slide1.jpg",
-            "title": "",
-            "description": "",
-            "button": ""
+            "kicker": "Marketplace",
+            "title": "Buy, sell, and share with MRU students",
+            "description": "Textbooks, rides, housing, and everyday items from people who already know the campus.",
+            "button": "Browse listings",
+            "page": browse_page,
+            "accent": "#4A90E2",
         },
         {
             "image": "assets/slide2.jpg",
-            "title": "",
-            "description": "",
-            "button": ""
+            "kicker": "Tutoring",
+            "title": "Book help around your class schedule",
+            "description": "Find a student tutor, pick an open time, and meet on campus.",
+            "button": "See open sessions",
+            "page": calendar_page,
+            "accent": "#3DDC97",
         },
         {
             "image": "assets/slide3.jpg",
-            "title": "",
-            "description": "",
-            "button": ""
-        }
+            "kicker": "Messages",
+            "title": "Ask about a listing before you commit",
+            "description": "Message the student who posted it and agree on a pickup spot without leaving the app.",
+            "button": "Open messages",
+            "page": messages_page,
+            "accent": "#D4B483",
+        },
     ]
 
     slide = slides[st.session_state.slide]
+    accent = slide["accent"]
 
-    # Load background image if available
+    # Load background image if a teammate has added one.
     image_path = Path(__file__).parent / slide["image"]
-
     if image_path.exists():
-        image_data = base64.b64encode(
-            image_path.read_bytes()
-        ).decode()
+        image_data = base64.b64encode(image_path.read_bytes()).decode()
+        background = (
+            f"linear-gradient(145deg, rgba(11,22,44,0.25), rgba(11,22,44,0.72)), "
+            f"url('data:image/jpeg;base64,{image_data}') center/cover"
+        )
+    else:
+        background = (
+            f"radial-gradient(circle at top left, {accent} 0%, #142849 52%, #0B162C 100%)"
+        )
 
-        st.markdown(f"""
-        <style>
-        .st-key-slide_panel {{
-            background-image: url(
-                'data:image/jpeg;base64,{image_data}'
-            );
-            background-size: cover;
-            background-position: center;
-        }}
-        </style>
-        """, unsafe_allow_html=True)
+    st.markdown(f"""
+    <style>
+    .st-key-slide_panel {{
+        background: {background};
+        border: 1px solid {accent};
+    }}
+    </style>
+    """, unsafe_allow_html=True)
 
     # Slideshow panel
     with st.container(key="slide_panel"):
 
+        st.markdown(
+            f"<p class='slide-kicker' style='color:{accent};'>{html.escape(slide['kicker'])}</p>",
+            unsafe_allow_html=True,
+        )
         st.markdown("### " + slide["title"])
         st.write(slide["description"])
 
@@ -180,13 +239,13 @@ def home():
                 on_click=next_slide
             )
 
-        # Embedded placeholder button
         with st.container(key="slide_action"):
-            st.button(
-                slide["button"] or "\u00a0",
+            if st.button(
+                slide["button"],
                 key=f"action_{st.session_state.slide}",
-                disabled=True
-            )
+                type="primary",
+            ):
+                st.switch_page(slide["page"])
 
     # Slide indicators
     indicators = [
@@ -221,9 +280,8 @@ def home():
         st.markdown("## Create an Account")
 
         st.write(
-            "Join the MRU student community. "
-            "Discover opportunities, share your skills "
-            "and connect with other students."
+            "Post what you have, book a tutor, and message other students. "
+            "Add a profile photo so people know who they are meeting."
         )
 
         if st.button(
@@ -253,12 +311,82 @@ def browse():
 
 
 def dashboard():
-    st.header("Tutor Dashboard")
-    st.write("Create and manage your tutoring listings.")
+    st.title("Tutor Dashboard")
+    user = accounts.current_session_user()
+    if user is None:
+        st.info("Sign in to see your listings and tutoring times.")
+        if st.button("Go to My Account", type="primary"):
+            st.session_state["switch_to"] = "Account"
+            st.rerun()
+        return
+
+    import database as booking_db
+
+    booking_db.init_db()
+    st.markdown(accounts.person_html(user, 56, show_program=True), unsafe_allow_html=True)
+    st.caption(user["role"])
+
+    mine = listings.get_listings(owner=user["username"])
+    tutoring = [
+        item for item in mine
+        if item["category"] == "Tutoring" and item["status"] != "closed"
+    ]
+    is_tutor = user.get("role") in ("Instructor", "Both")
+    slots = booking_db.get_tutor_slots(user["username"]) if is_tutor else []
+    upcoming = [
+        row for row in booking_db.get_student_bookings(user["username"])
+        if row["status"] == "confirmed" and booking_db.is_upcoming(row)
+    ]
+
+    counts = st.columns(3)
+    counts[0].metric("Your listings", len(mine))
+    counts[1].metric("Tutoring posts", len(tutoring))
+    counts[2].metric("Sessions you booked", len(upcoming))
+
+    if not is_tutor:
+        st.info(
+            "Student accounts can browse, message, and book. "
+            "Set your account type to Instructor or Both to post tutoring times."
+        )
+
+    st.subheader("Your listings")
+    if not mine:
+        st.write("Nothing posted yet.")
+        if st.button("Post a listing", type="primary"):
+            st.session_state["switch_to"] = "Browse"
+            st.rerun()
+    else:
+        for item in mine:
+            with st.container(border=True):
+                st.markdown(f"**{item['title']}** · {item['category']}")
+                st.caption(f"{item['status']} · {item['location'] or 'Campus'}")
+
+    if is_tutor:
+        st.subheader("Upcoming times you are offering")
+        if not slots:
+            st.caption("No upcoming times. Add them on Scheduling & Booking.")
+        for slot in slots[:6]:
+            who = "Open" if slot["status"] == "open" else f"Booked by {slot['student_name']}"
+            st.write(
+                f"{booking_db.pretty_date(slot['slot_date'])} · {booking_db.pretty_range(slot)} · "
+                f"**{slot['listing_title']}** — {who}"
+            )
+
+    if upcoming:
+        st.subheader("Sessions you booked")
+        for row in upcoming[:6]:
+            st.write(
+                f"{booking_db.pretty_date(row['slot_date'])} · {booking_db.pretty_range(row)} · "
+                f"**{row['listing_title']}** with {row['tutor_name']}"
+            )
 
 
 def calendar():
     booking.render(st.session_state.user)
+
+
+def inbox():
+    messages.render()
 
 
 # -----------------------------------
@@ -275,6 +403,20 @@ browse_page = st.Page(
     browse,
     title="Browse Listings",
     icon=":material/search:"
+)
+
+_signed_in = accounts.current_session_user()
+if st.session_state.pop("viewing_messages", False):
+    _open_thread = st.session_state.get("active_conversation")
+    if _signed_in and _open_thread:
+        messages.mark_read(_open_thread, _signed_in["username"])
+_unread = messages.unread_count(_signed_in["username"]) if _signed_in else 0
+_messages_title = "Messages" if not _unread else f"Messages ({_unread})"
+
+messages_page = st.Page(
+    inbox,
+    title=_messages_title,
+    icon=":material/forum:"
 )
 
 account_page = st.Page(
@@ -298,12 +440,25 @@ calendar_page = st.Page(
 pages = [
     home_page,
     browse_page,
-    account_page,
+    messages_page,
+    calendar_page,
     dashboard_page,
-    calendar_page
+    account_page,
 ]
 
 nav = st.navigation(pages, position="hidden")
+
+_jump = st.session_state.pop("switch_to", None)
+_targets = {
+    "Messages": messages_page,
+    "Account": account_page,
+    "Browse": browse_page,
+    "Calendar": calendar_page,
+    "Home": home_page,
+    "Dashboard": dashboard_page,
+}
+if _jump in _targets:
+    st.switch_page(_targets[_jump])
 
 
 # -----------------------------------
@@ -313,6 +468,15 @@ nav = st.navigation(pages, position="hidden")
 with st.sidebar:
 
     st.title("🎓 MRU Student Now")
+
+    if _signed_in:
+        st.markdown(
+            f"<div class='me-card'>{accounts.person_html(_signed_in, 44)}</div>",
+            unsafe_allow_html=True,
+        )
+        st.caption(_signed_in.get("role") or "")
+    else:
+        st.caption("Sign in to message students and post listings.")
 
     st.divider()
 

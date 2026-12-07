@@ -12,6 +12,8 @@ import os
 import sqlite3
 from datetime import datetime
 
+import streamlit as st
+
 CATEGORIES = [
     "Textbooks",
     "Tutoring",
@@ -22,6 +24,53 @@ CATEGORIES = [
     "Housing",
     "Other",
 ]
+CATEGORY_ICON = {
+    "Textbooks": "📚",
+    "Tutoring": "✏️",
+    "Rides": "🚗",
+    "Items": "📦",
+    "Events": "🎟️",
+    "Services": "🛠️",
+    "Housing": "🏠",
+    "Other": "✨",
+}
+
+# Sample students used by the seeded listings. messages.py replies once
+# so the inbox works before a second real account exists.
+DEMO_SELLERS = {
+    "Maya Chen": {
+        "program": "Software Engineering",
+        "reply": "Hey! Yes, {title} is still available. I can meet at Riddell Library after 3.",
+    },
+    "Jordan Hale": {
+        "program": "General Science",
+        "reply": "Hi — {title} is still open. Weekday evenings in EB work best for me.",
+    },
+    "Priya Nair": {
+        "program": "Nursing",
+        "reply": "Hey! I still have room for {title}. Main Entrance, I will be in a grey Civic.",
+    },
+    "Leo Okonkwo": {
+        "program": "Computer Science",
+        "reply": "Yep, {title} is still up. I am in East Residence if you want to swing by.",
+    },
+    "Sofia Alvarez": {
+        "program": "Education",
+        "reply": "Hi! {title} is still happening. Message me what time you are free.",
+    },
+    "Ethan Brooks": {
+        "program": "Business",
+        "reply": "Thanks for asking — {title} is still available. Bissett lobby is an easy meetup.",
+    },
+    "Aisha Rahman": {
+        "program": "Psychology",
+        "reply": "Hello! {title} is still available. I can show you around Residence tomorrow.",
+    },
+    "Noah Kim": {
+        "program": "Chemistry",
+        "reply": "Hi! {title} is still available. I am on campus between classes most days.",
+    },
+}
 STATUSES = ["available", "booked", "closed"]
 LOCATIONS = [
     "Riddell Library",
@@ -37,45 +86,176 @@ LOCATIONS = [
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "listings.db")
 
+# Inserted oldest-first. Browse shows newest first, so the last rows land on top.
 _SAMPLE_LISTINGS = [
     (
-        "COMP 2633 Textbook",
+        "Winter jacket, size M",
+        "Items",
+        "Navy, worn one season. Small mark on the cuff. Pickup at Wyckham.",
+        35.0,
+        "Wyckham House",
+        "Noah Kim",
+        "noah.kim@mtroyal.ca",
+        "available",
+    ),
+    (
+        "CHEM 1201 notes pack",
         "Textbooks",
-        "Foundations of Software Engineering. Light highlighting, pickup on campus.",
-        45.0,
-        "Riddell Library",
-        "demo",
-        "demo@mtroyal.ca",
-        "available",
-    ),
-    (
-        "Calculus tutoring",
-        "Tutoring",
-        "First-year calculus help on weekday evenings. One hour sessions.",
-        25.0,
+        "Printed lecture notes and last year's midterm with my workings. No textbook included.",
+        10.0,
         "EB Building",
-        "demo",
-        "demo@mtroyal.ca",
+        "Noah Kim",
+        "noah.kim@mtroyal.ca",
         "available",
     ),
     (
-        "Ride downtown Friday 5pm",
-        "Rides",
-        "Leaving Lincoln Park campus Friday at 5. Two seats.",
-        8.0,
-        "Main Entrance",
-        "demo",
-        "demo@mtroyal.ca",
+        "Desk lamp",
+        "Items",
+        "Already claimed by my roommate. Leaving the post up so nobody makes the trip.",
+        12.0,
+        "Residence",
+        "Aisha Rahman",
+        "aisha.rahman@mtroyal.ca",
+        "closed",
+    ),
+    (
+        "January sublet, East Residence",
+        "Housing",
+        "Single room for January only. Furnished, 4-month meal plan not included. Quiet floor.",
+        680.0,
+        "Residence",
+        "Aisha Rahman",
+        "aisha.rahman@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Intro stats tutoring",
+        "Tutoring",
+        "MGMT and first-year stats. One hour, bring the problem set. Evenings after 5.",
+        30.0,
+        "Bissett School of Business",
+        "Ethan Brooks",
+        "ethan.brooks@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Resume review, 30 minutes",
+        "Services",
+        "Co-op student in Bissett. I will mark up a PDF and talk through it once.",
+        15.0,
+        "Bissett School of Business",
+        "Ethan Brooks",
+        "ethan.brooks@mtroyal.ca",
+        "available",
+    ),
+    (
+        "TI-84 Plus",
+        "Other",
+        "Works, cover included. I am done with the courses that need it.",
+        45.0,
+        "Bissett School of Business",
+        "Ethan Brooks",
+        "ethan.brooks@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Moving boxes, free",
+        "Items",
+        "Six intact boxes from move-in. First person to message can take all of them.",
+        0.0,
+        "Residence",
+        "Sofia Alvarez",
+        "sofia.alvarez@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Open mic, Thursday guest list",
+        "Events",
+        "Wyckham stage, 7pm. I have two extra spots on the list. No cover if you are with me.",
+        0.0,
+        "Wyckham House",
+        "Sofia Alvarez",
+        "sofia.alvarez@mtroyal.ca",
+        "available",
+    ),
+    (
+        "COMP 1701 study group",
+        "Events",
+        "Sunday 2–4 in EB 2050. Bring the assignment. Not tutoring, just working through it together.",
+        0.0,
+        "EB Building",
+        "Leo Okonkwo",
+        "leo.okonkwo@mtroyal.ca",
         "available",
     ),
     (
         "Mini fridge",
         "Items",
-        "Works well. Must pick up this week.",
-        60.0,
+        "Works, cleaned out. You need a car or a friend with one. This week only.",
+        55.0,
         "Residence",
-        "demo",
-        "demo@mtroyal.ca",
+        "Leo Okonkwo",
+        "leo.okonkwo@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Airport Sunday, 6am",
+        "Rides",
+        "One seat left to YYC. I am leaving from the Main Entrance at 6. Split gas.",
+        15.0,
+        "Main Entrance",
+        "Priya Nair",
+        "priya.nair@mtroyal.ca",
+        "booked",
+    ),
+    (
+        "Ride downtown Friday 5pm",
+        "Rides",
+        "Leaving Lincoln Park at 5, dropping along 17th Ave. Two seats. Cash or e-transfer.",
+        6.0,
+        "Main Entrance",
+        "Priya Nair",
+        "priya.nair@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Commuter bike",
+        "Items",
+        "Hybrid, lock included. Tune-up last month. I am switching to transit for winter.",
+        140.0,
+        "Recreation",
+        "Jordan Hale",
+        "jordan.hale@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Calculus evening session",
+        "Tutoring",
+        "First-year calculus, one hour. Bring the questions you are stuck on. EB study rooms.",
+        20.0,
+        "EB Building",
+        "Jordan Hale",
+        "jordan.hale@mtroyal.ca",
+        "available",
+    ),
+    (
+        "Python help before midterms",
+        "Tutoring",
+        "COMP labs and first-year Python. One hour at a library table. I will not write the assignment.",
+        25.0,
+        "Riddell Library",
+        "Maya Chen",
+        "maya.chen@mtroyal.ca",
+        "available",
+    ),
+    (
+        "COMP 2633 textbook",
+        "Textbooks",
+        "Foundations of Software Engineering. Light highlighting in chapter 2, otherwise clean. Pickup at Riddell.",
+        40.0,
+        "Riddell Library",
+        "Maya Chen",
+        "maya.chen@mtroyal.ca",
         "available",
     ),
 ]
@@ -200,7 +380,7 @@ def _rows(cursor):
     return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
-def get_listings(category=None, status=None, query=None, owner=None, max_price=None):
+def get_listings(category=None, status=None, query=None, owner=None, max_price=None, sort=None):
     """Return listings, newest first. Empty filters are ignored."""
 
     def work(conn):
@@ -225,8 +405,12 @@ def get_listings(category=None, status=None, query=None, owner=None, max_price=N
             )
             params.extend([like, like, like, like])
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order = {
+            "price_asc": "ORDER BY price ASC, id DESC",
+            "price_desc": "ORDER BY price DESC, id DESC",
+        }.get(sort, "ORDER BY id DESC")
         cursor = conn.execute(
-            f"SELECT * FROM listings {where} ORDER BY id DESC",
+            f"SELECT * FROM listings {where} {order}",
             params,
         )
         return _rows(cursor)
@@ -335,6 +519,49 @@ def _money(price):
     return f"${float(price):.2f}"
 
 
+def _signed_in_user():
+    try:
+        import accounts
+    except Exception:
+        return None
+    return accounts.current_session_user()
+
+
+def _owns(listing, signed_in):
+    owner = (listing.get("owner") or "").strip().lower()
+    if not owner or not signed_in:
+        return False
+    names = {signed_in.strip().lower()}
+    user = _signed_in_user()
+    if user and user.get("name"):
+        names.add(user["name"].strip().lower())
+    return owner in names
+
+
+def _message_listing(listing, signed_in):
+    import messages
+    import streamlit as st
+
+    if not signed_in:
+        st.session_state["switch_to"] = "Account"
+        st.rerun()
+    if _owns(listing, signed_in):
+        st.toast("This is your listing.")
+        return
+    try:
+        messages.begin_chat(
+            signed_in,
+            listing.get("owner") or "",
+            listing["id"],
+            listing["title"],
+        )
+    except messages.MessageError as exc:
+        st.error(str(exc))
+        return
+    st.session_state["switch_to"] = "Messages"
+    st.rerun()
+
+
 def render():
     """Draw the Listings page."""
     import streamlit as st
@@ -343,17 +570,23 @@ def render():
     if notice:
         st.success(notice)
 
-    st.title("Listings")
-    st.caption("Post and browse what MRU students are offering right now.")
+    st.title("Marketplace")
+    st.caption("Textbooks, rides, tutoring, and everything else MRU students are offering right now.")
 
     signed_in = _current_user()
-    if signed_in:
-        st.caption(f"Signed in as {signed_in}")
+    user = _signed_in_user()
+    if user:
+        import accounts
+
+        st.markdown(
+            f'<div style="margin-bottom:0.6rem;">Signed in as {accounts.person_html(user, 28)}</div>',
+            unsafe_allow_html=True,
+        )
 
     browse, post, mine = st.tabs(["Browse", "Post a listing", "My listings"])
 
     with browse:
-        _render_browse()
+        _render_browse(signed_in)
     with post:
         _render_post(signed_in)
     with mine:
@@ -362,101 +595,105 @@ def render():
 
 _CARD_CSS = """
 <style>
-[data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 16px !important;
-  justify-content: flex-start !important;
-  align-items: flex-start !important;
-}
-[data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > div {
-  width: 250px !important;
-  flex: 0 0 250px !important;
-  min-width: 250px !important;
-}
-[class*="st-key-card_"] {
-  position: relative;
-  width: 250px;
-  height: 250px;
-}
-.sq-card {
-  width: 250px;
-  height: 250px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.9rem 0.9rem 3rem;
-  border-radius: 16px;
-  border: 1px solid #4A90E2;
-  background: #1a2d4d;
-  color: #f0f4ff;
-  overflow: hidden;
-}
-.sq-top, .sq-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.72rem;
+.card-kicker {
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  opacity: 0.85;
+  opacity: 0.75;
+  margin: 0.35rem 0 0;
 }
-.sq-title {
-  font-size: 1.15rem;
+.card-title {
+  font-size: 1.05rem;
   font-weight: 700;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.sq-blurb {
-  font-size: 0.85rem;
   line-height: 1.3;
-  opacity: 0.85;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  margin: 0.15rem 0 0.35rem;
 }
-.sq-price {
-  margin-top: auto;
-  font-size: 1.35rem;
+.card-blurb {
+  opacity: 0.88;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  min-height: 3.6em;
+  margin: 0 0 0.4rem;
+}
+.card-price {
+  color: #8EBAFF;
   font-weight: 700;
-  color: #7eb6ff;
-}
-[class*="st-key-card_"] [data-testid="stButton"] {
-  position: absolute;
-  left: 0.9rem;
-  right: 0.9rem;
-  bottom: 0.75rem;
-  z-index: 2;
+  font-size: 1.2rem;
+  margin: 0;
 }
 </style>
 """
 
+_STATUS_COLOR = {
+    "available": "green",
+    "booked": "orange",
+    "closed": "gray",
+}
 
-def _card_markup(listing):
+
+def _blurb(text, limit=140):
+    clean = " ".join((text or "No description.").split())
+    if len(clean) <= limit:
+        return clean
+    return clean[: limit - 1].rstrip() + "…"
+
+
+@st.dialog("Listing", width="large")
+def _open_listing(listing, signed_in):
+    import accounts
+
+    st.markdown(accounts.person_html(listing.get("owner"), 56, show_program=True), unsafe_allow_html=True)
+    icon = CATEGORY_ICON.get(listing["category"], "")
+    st.markdown(f"## {icon} {listing['title']}")
+    st.write(listing["description"] or "No description.")
+
+    detail = st.columns(4)
+    detail[0].metric("Price", _money(listing["price"]))
+    detail[1].metric("Status", listing["status"])
+    detail[2].metric("Location", listing["location"] or "—")
+    detail[3].metric("Category", listing["category"])
+    st.caption(f"Posted {listing['created_at']}")
+    if listing.get("contact"):
+        st.caption(f"Contact: {listing['contact']}")
+    if listing["category"] == "Tutoring" and listing["status"] == "available":
+        st.info("Open tutoring times show up under Scheduling & Booking once the tutor adds them.")
+
+    if _owns(listing, signed_in):
+        st.caption("This is your listing. Manage it under My listings.")
+        return
+    label = "Sign in to message" if not signed_in else "Message"
+    if st.button(label, type="primary", use_container_width=True, icon=":material/chat:"):
+        _message_listing(listing, signed_in)
+
+
+def _render_card(listing, signed_in):
+    import accounts
+    import streamlit as st
+
     status = listing["status"] if listing["status"] in STATUSES else "closed"
-    return f"""
-    <div class="sq-card">
-      <div class="sq-top">
-        <span>{html.escape(listing["category"])}</span>
-        <span class="sq-status">{html.escape(status)}</span>
-      </div>
-      <div class="sq-title">{html.escape(listing["title"])}</div>
-      <div class="sq-blurb">{html.escape(listing["description"] or "No description.")}</div>
-      <div class="sq-price">{html.escape(_money(listing["price"]))}</div>
-      <div class="sq-foot">
-        <span>{html.escape(listing["location"] or "Campus")}</span>
-        <span>{html.escape(listing["owner"])}</span>
-      </div>
-    </div>
-    """
+    with st.container(border=True):
+        st.markdown(
+            accounts.person_html(listing.get("owner"), 40, show_program=True),
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<p class="card-kicker">{html.escape(listing["category"])} · {html.escape(listing["location"] or "Campus")}</p>'
+            f'<p class="card-title">{html.escape(CATEGORY_ICON.get(listing["category"], ""))} {html.escape(listing["title"])}</p>'
+            f'<p class="card-blurb">{html.escape(_blurb(listing["description"]))}</p>'
+            f'<p class="card-price">{html.escape(_money(listing["price"]))}</p>',
+            unsafe_allow_html=True,
+        )
+        st.badge(status, color=_STATUS_COLOR.get(status, "gray"))
+        view, msg = st.columns(2)
+        with view:
+            if st.button("View", key=f"view_{listing['id']}", use_container_width=True):
+                _open_listing(listing, signed_in)
+        with msg:
+            if st.button("Message", key=f"msg_{listing['id']}", use_container_width=True):
+                _message_listing(listing, signed_in)
 
 
-def _render_browse():
+def _render_browse(signed_in):
     import streamlit as st
 
     if st.session_state.pop("listings_clear_filters", False):
@@ -464,8 +701,16 @@ def _render_browse():
         st.session_state["listing_category"] = "All"
         st.session_state["listing_status"] = "All"
         st.session_state["listing_max_price"] = 0.0
+        st.session_state["listing_sort"] = "Newest"
 
-    filters = st.columns([2, 1, 1, 1])
+    everything = get_listings()
+    free = sum(1 for item in everything if float(item["price"]) == 0)
+    stats = st.columns(3)
+    stats[0].metric("Listings", len(everything))
+    stats[1].metric("Categories", len({item["category"] for item in everything}))
+    stats[2].metric("Free", free)
+
+    filters = st.columns([2, 1, 1, 1, 1])
     with filters[0]:
         query = st.text_input(
             "Search", placeholder="Textbook, tutoring, ride...", key="listing_search"
@@ -476,18 +721,26 @@ def _render_browse():
         status = st.selectbox("Status", ["All"] + STATUSES, key="listing_status")
     with filters[3]:
         max_price = st.number_input(
-            "Max price (0 = any)",
+            "Max price",
             min_value=0.0,
-            value=0.0,
             step=5.0,
+            help="0 means any price.",
             key="listing_max_price",
         )
+    with filters[4]:
+        sort_label = st.selectbox(
+            "Sort",
+            ["Newest", "Price: low", "Price: high"],
+            key="listing_sort",
+        )
 
+    sort = {"Price: low": "price_asc", "Price: high": "price_desc"}.get(sort_label)
     listings = get_listings(
         category=category,
         status=status,
         query=query,
         max_price=max_price,
+        sort=sort,
     )
     st.write(f"{len(listings)} listing{'s' if len(listings) != 1 else ''}")
 
@@ -495,33 +748,12 @@ def _render_browse():
         st.info("No listings match those filters.")
         return
 
-    selected_id = st.session_state.get("selected_listing_id")
-    selected = next((item for item in listings if item["id"] == selected_id), None)
-
     st.markdown(_CARD_CSS, unsafe_allow_html=True)
-    row = st.columns(len(listings), gap="small")
-    for column, listing in zip(row, listings):
-        with column:
-            with st.container(key=f"card_{listing['id']}"):
-                st.markdown(_card_markup(listing), unsafe_allow_html=True)
-                if st.button(
-                    "Details",
-                    key=f"details_{listing['id']}",
-                    use_container_width=True,
-                ):
-                    st.session_state["selected_listing_id"] = listing["id"]
-                    st.rerun()
-
-    if selected:
-        st.divider()
-        st.subheader(selected["title"])
-        st.write(selected["description"] or "No description.")
-        detail = st.columns(4)
-        detail[0].metric("Price", _money(selected["price"]))
-        detail[1].metric("Status", selected["status"])
-        detail[2].metric("Location", selected["location"] or "—")
-        detail[3].metric("Category", selected["category"])
-        st.caption(f"Contact: {selected['contact'] or 'Not provided'}")
+    for start in range(0, len(listings), 3):
+        row = st.columns(3, gap="medium")
+        for column, listing in zip(row, listings[start : start + 3]):
+            with column:
+                _render_card(listing, signed_in)
 
 
 def _render_post(signed_in):
@@ -537,7 +769,9 @@ def _render_post(signed_in):
         with location_col:
             location = st.selectbox("Location", LOCATIONS)
         if signed_in:
-            st.text_input("Your name", value=signed_in, disabled=True)
+            user = _signed_in_user()
+            shown = user["name"] if user and user.get("name") else signed_in
+            st.text_input("Your name", value=shown, disabled=True)
             owner = signed_in
         else:
             owner = st.text_input("Your name")

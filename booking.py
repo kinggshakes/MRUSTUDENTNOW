@@ -13,6 +13,7 @@ from datetime import time, timedelta
 
 import streamlit as st
 
+import accounts
 import database as db
 import listings
 
@@ -98,7 +99,8 @@ def _finish(message):
 
 @st.dialog("Confirm booking")
 def _confirm_booking(slot, user):
-    st.markdown(f"**{slot['listing_title']}** with {slot['tutor_name']}")
+    st.markdown(accounts.person_html(slot["tutor_name"], 48, show_program=True), unsafe_allow_html=True)
+    st.markdown(f"**{slot['listing_title']}**")
     st.write(f"{db.pretty_date(slot['slot_date'], long=True)} · {db.pretty_range(slot)}")
     st.write(f"📍 {slot['location'] or 'Location TBD'} · {_money(slot.get('price'))}")
 
@@ -198,7 +200,8 @@ def _render_find(user):
 
         with st.container(border=True):
             info, action = st.columns([4, 1], vertical_alignment="center")
-            info.markdown(f"**{slot['listing_title']}** with {slot['tutor_name']}")
+            info.markdown(accounts.person_html(slot["tutor_name"], 32), unsafe_allow_html=True)
+            info.markdown(f"**{slot['listing_title']}**")
             info.caption(
                 f"{db.pretty_range(slot)} · {slot['location'] or 'Location TBD'} · "
                 f"{_money(slot['price'])}"
@@ -231,7 +234,8 @@ def _render_my_bookings(user):
     for row in upcoming:
         with st.container(border=True):
             info, action = st.columns([4, 1], vertical_alignment="center")
-            info.markdown(f"**{row['listing_title']}** with {row['tutor_name']}")
+            info.markdown(accounts.person_html(row["tutor_name"], 32), unsafe_allow_html=True)
+            info.markdown(f"**{row['listing_title']}**")
             info.caption(
                 f"{db.pretty_date(row['slot_date'])} · {db.pretty_range(row)} · "
                 f"{row['location'] or 'Location TBD'}"
@@ -336,7 +340,8 @@ def _render_availability(user):
                             _finish("Time slot removed.")
             else:
                 contact = f" · {slot['student_email']}" if slot["student_email"] else ""
-                info.caption(f"Booked by {slot['student_name']}{contact}")
+                info.markdown(accounts.person_html(slot["student_name"], 32), unsafe_allow_html=True)
+                info.caption(f"Booked{contact}")
                 if slot["note"]:
                     info.caption(f"Note: {slot['note']}")
                 with action:

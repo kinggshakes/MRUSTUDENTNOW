@@ -1,11 +1,18 @@
-import streamlit as st
+import html
+import mimetypes
 import sqlite3
 import hashlib
 import hmac
 import secrets
 from pathlib import Path
 
+import streamlit as st
+
+import avatars
+
 DB_PATH = Path(__file__).parent / "accounts.db"
+AVATAR_DIR = Path(__file__).parent / "avatars"
+MAX_AVATAR_BYTES = 1_500_000
 
 
 # -----------------------------------
@@ -32,9 +39,13 @@ def initialize_database():
                 skills TEXT,
                 experience TEXT,
                 bio TEXT,
+                avatar_path TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        if "avatar_path" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN avatar_path TEXT")
 
 
 # -----------------------------------
@@ -275,13 +286,6 @@ def profile():
 
     user = st.session_state.user
 
-    st.title("My Profile")
-
-    st.header(user["name"])
-    st.caption("@" + user["username"])
-
-    st.badge(user["role"])
-
     with get_connection() as conn:
 
         conn.row_factory = sqlite3.Row
@@ -292,6 +296,40 @@ def profile():
 
     if data is None:
         st.session_state.user = None
+        st.rerun()
+
+    person = resolve_person(user)
+    photo, identity = st.columns([1, 4], vertical_alignment="center")
+
+    with photo:
+        st.markdown(
+            avatars.img_html(person["name"], person["bytes"], person["mime"], 96),
+            unsafe_allow_html=True,
+        )
+
+    with identity:
+        st.title("My Profile")
+        st.header(user["name"])
+        st.caption("@" + user["username"])
+        if (data["program"] or "").strip():
+            st.caption(data["program"])
+        st.badge(user["role"])
+
+    uploaded = st.file_uploader(
+        "Profile photo",
+        type=["png", "jpg", "jpeg"],
+        help="Shown on your listings, messages, and the sidebar. PNG or JPG, up to 1.5 MB.",
+    )
+    save_col, clear_col = st.columns(2)
+    if save_col.button("Save photo", disabled=uploaded is None, use_container_width=True):
+        try:
+            store_avatar(user["id"], uploaded.getvalue(), uploaded.name)
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.rerun()
+    if data["avatar_path"] and clear_col.button("Remove photo", use_container_width=True):
+        clear_avatar(user["id"])
         st.rerun()
 
     st.divider()
@@ -410,6 +448,161 @@ def profile():
         )
 
         st.success("Profile updated successfully.")
+# -----------------------------------
+# Profile pictures and public names
+# -----------------------------------
+
+def current_session_user():
+    """The signed-in user dict, or None."""
+    user = st.session_state.get("user")
+    if isinstance(user, dict) and user.get("username"):
+        return user
+    return None
+
+
+def get_public_profile(identifier):
+    """Look up a user by username or email. Password hash is not returned."""
+    identifier = (identifier or "").strip()
+    if not identifier:
+        return None
+    initialize_database()
+    with get_connection() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT id, first_name, last_name, username, email, role,
+                   program, bio, avatar_path
+            FROM users
+            WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE
+            """,
+            (identifier, identifier),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "name": f"{row['first_name']} {row['last_name']}".strip(),
+        "username": row["username"],
+        "email": row["email"],
+        "role": row["role"],
+        "program": row["program"] or "",
+        "bio": row["bio"] or "",
+        "avatar_path": row["avatar_path"],
+    }
+
+
+def _read_avatar(path_value):
+    if not path_value:
+        return None, "image/jpeg"
+    root = AVATAR_DIR.resolve()
+    candidate = (Path(__file__).parent / path_value).resolve()
+    if candidate != root and root not in candidate.parents:
+        return None, "image/jpeg"
+    if not candidate.is_file():
+        return None, "image/jpeg"
+    mime = mimetypes.guess_type(candidate.name)[0] or "image/jpeg"
+    return candidate.read_bytes(), mime
+
+
+def _demo_info(name):
+    try:
+        import listings
+    except Exception:
+        return None
+    sellers = getattr(listings, "DEMO_SELLERS", {})
+    wanted = (name or "").strip().lower()
+    for key, info in sellers.items():
+        if key.lower() == wanted:
+            return info
+    return None
+
+
+def resolve_person(identifier):
+    """Name, program, and photo bytes for a username, session user, or sample seller."""
+    if isinstance(identifier, dict):
+        username = identifier.get("username") or ""
+        fallback = identifier.get("name") or username or "Student"
+        profile = get_public_profile(username) if username else None
+    else:
+        fallback = (identifier or "").strip() or "Student"
+        profile = get_public_profile(fallback)
+
+    if profile:
+        blob, mime = _read_avatar(profile.get("avatar_path"))
+        return {
+            "name": profile["name"] or fallback,
+            "program": profile.get("program") or "",
+            "username": profile.get("username") or "",
+            "bytes": blob,
+            "mime": mime,
+            "account": True,
+        }
+
+    demo = _demo_info(fallback)
+    return {
+        "name": fallback,
+        "program": (demo or {}).get("program") or "",
+        "username": "",
+        "bytes": None,
+        "mime": "image/jpeg",
+        "account": False,
+    }
+
+
+def person_html(identifier, size=36, show_program=False):
+    """Inline avatar plus name, safe to drop into st.markdown."""
+    person = resolve_person(identifier)
+    detail = ""
+    if show_program:
+        program = person["program"] or "MRU student"
+        detail = (
+            '<span style="display:block;font-weight:400;opacity:0.75;font-size:0.8rem;">'
+            f"{html.escape(program)}</span>"
+        )
+    return (
+        '<span style="display:flex;align-items:center;gap:10px;min-width:0;">'
+        f'{avatars.img_html(person["name"], person["bytes"], person["mime"], size)}'
+        '<span style="font-weight:650;line-height:1.25;min-width:0;">'
+        f'{html.escape(person["name"])}{detail}</span></span>'
+    )
+
+
+def store_avatar(user_id, data, filename):
+    """Save a PNG or JPG for this user. Raises ValueError with a message to show."""
+    if not data:
+        raise ValueError("Choose a photo first.")
+    if len(data) > MAX_AVATAR_BYTES:
+        raise ValueError("Use a photo under 1.5 MB.")
+    suffix = Path(filename or "").suffix.lower()
+    if suffix not in {".png", ".jpg", ".jpeg"}:
+        raise ValueError("Use a PNG or JPG.")
+    stored = ".png" if suffix == ".png" else ".jpg"
+    initialize_database()
+    AVATAR_DIR.mkdir(exist_ok=True)
+    for old in AVATAR_DIR.glob(f"{int(user_id)}.*"):
+        old.unlink()
+    path = AVATAR_DIR / f"{int(user_id)}{stored}"
+    path.write_bytes(data)
+    relative = f"avatars/{path.name}"
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE users SET avatar_path = ? WHERE id = ?",
+            (relative, int(user_id)),
+        )
+    return relative
+
+
+def clear_avatar(user_id):
+    initialize_database()
+    for old in AVATAR_DIR.glob(f"{int(user_id)}.*"):
+        old.unlink()
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE users SET avatar_path = NULL WHERE id = ?",
+            (int(user_id),),
+        )
+
+
 # -----------------------------------
 # Account page entry point
 # -----------------------------------
