@@ -10,7 +10,10 @@ import streamlit as st
 
 import avatars
 
-DB_PATH = Path(__file__).parent / "accounts.db"
+from db_config import ACCOUNTS_DB
+
+DB_PATH = ACCOUNTS_DB
+
 AVATAR_DIR = Path(__file__).parent / "avatars"
 MAX_AVATAR_BYTES = 1_500_000
 
