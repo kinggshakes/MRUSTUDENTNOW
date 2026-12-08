@@ -9,10 +9,11 @@ import accounts
 import listings
 import messages
 import booking
+import publishing
 
 st.set_page_config(
     page_title="MRU Student Now",
-    page_icon="🎓",
+    page_icon=str(Path(__file__).parent / "assets/mrulogo.png") if (Path(__file__).parent / "assets/mrulogo.png").exists() else "🎓",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -33,7 +34,7 @@ st.markdown("""
 <style>
 
 /* Sidebar fixed width */
-[data-testid="stSidebar"] {
+[data-testid="stSidebar"][aria-expanded="true"] {
     width: 300px !important;
     min-width: 300px !important;
     max-width: 300px !important;
@@ -47,23 +48,24 @@ st.markdown("""
 /* Navigation buttons */
 [data-testid="stSidebar"] [data-testid="stPageLink"] a {
     font-size: 16px;
-    min-height: 44px;
+    min-height: 52px;
+    border: 1px solid #52769B;
     padding: 8px 12px;
-    border-radius: 10px;
-    background-color: #1B3152;
+    border-radius: 3px;
+    background-color: #345C85;
     margin-bottom: 8px;
 }
 
 /* Navigation hover effect */
 [data-testid="stSidebar"] [data-testid="stPageLink"] a:hover {
-    background-color: #29466C;
+    background-color: #426F9C;
 }
 
 /* Sidebar buttons */
 [data-testid="stSidebar"] button {
     font-size: 17px;
     min-height: 45px;
-    border-radius: 10px;
+    border-radius: 3px;
 }
 
 /* Keep the last nav link clear of the pinned sign-out button */
@@ -77,9 +79,9 @@ st.markdown("""
     align-items: center;
     gap: 12px;
     padding: 12px;
-    border-radius: 14px;
-    background: #142849;
-    border: 1px solid #304B70;
+    border-radius: 4px;
+    background: #294D74;
+    border: 1px solid #52769B;
     margin: 4px 0 12px;
 }
 .me-name {
@@ -101,9 +103,9 @@ st.markdown("""
 /* Slideshow container */
 .st-key-slide_panel {
     min-height: 380px;
-    background-color: #142849;
-    border: 1px solid #304B70;
-    border-radius: 16px;
+    background-color: #294D74;
+    border: 1px solid #52769B;
+    border-radius: 4px;
     padding: 30px;
     justify-content: center;
 }
@@ -115,10 +117,10 @@ st.markdown("""
 }
 
 .st-key-create_account_card {
-    border: 1px solid #304B70;
-    border-radius: 16px;
+    border: 1px solid #52769B;
+    border-radius: 4px;
     padding: 8px 18px 18px;
-    background: #142849;
+    background: #294D74;
 }
 
 .slide-kicker {
@@ -129,6 +131,13 @@ st.markdown("""
     margin-bottom: 0.4rem;
 }
 
+[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] {
+    background: #507FAF;
+    border-left: 4px solid #B5D8FF;
+}
+[data-testid="stMain"] button { border-radius: 4px; }
+[class*="st-key-news_"] { background: #345C85; border-radius: 4px; }
+[class*="st-key-article_"] { background: #345C85; border-radius: 4px; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -198,7 +207,7 @@ def home():
         )
     else:
         background = (
-            f"radial-gradient(circle at top left, {accent} 0%, #142849 52%, #0B162C 100%)"
+            f"radial-gradient(circle at top left, {accent} 0%, #294D74 52%, #203D60 100%)"
         )
 
     st.markdown(f"""
@@ -298,6 +307,28 @@ def home():
             st.switch_page(account_page)
 
 
+    # Student Bulletin: latest community articles
+    st.divider()
+    st.header("The Student Bulletin")
+    st.caption("Campus news, tutorials and student perspectives.")
+    articles = publishing.latest_articles(3)
+    if not articles:
+        st.info("New student articles will appear here once published.")
+    else:
+        for column, article in zip(st.columns(3), articles):
+            with column:
+                with st.container(border=True, key=f"news_{article['id']}"):
+                    st.caption(article["category"])
+                    st.subheader(article["title"])
+                    st.write(article["summary"])
+                    st.caption(f"By {article['author']}")
+                    if st.button("Read More", key=f"news_button_{article['id']}"):
+                        st.session_state["selected_article"] = article["id"]
+                        st.switch_page(publishing_page)
+    if st.button("Explore All Articles", key="explore_articles"):
+        st.switch_page(publishing_page)
+
+
 # -----------------------------------
 # Teammates' pages
 # -----------------------------------
@@ -389,6 +420,10 @@ def inbox():
     messages.render()
 
 
+def publish():
+    publishing.render()
+
+
 # -----------------------------------
 # Register pages
 # -----------------------------------
@@ -437,12 +472,15 @@ calendar_page = st.Page(
     icon=":material/calendar_month:"
 )
 
+publishing_page = st.Page(publish, title="Publishing Platform", icon=":material/book:")
+
 pages = [
     home_page,
     browse_page,
     messages_page,
     calendar_page,
     dashboard_page,
+    publishing_page,
     account_page,
 ]
 
@@ -456,6 +494,7 @@ _targets = {
     "Calendar": calendar_page,
     "Home": home_page,
     "Dashboard": dashboard_page,
+    "Publishing": publishing_page,
 }
 if _jump in _targets:
     st.switch_page(_targets[_jump])
@@ -467,7 +506,12 @@ if _jump in _targets:
 
 with st.sidebar:
 
-    st.title("🎓 MRU Student Now")
+    title_col, logo_col = st.columns([4, 1], vertical_alignment="center")
+    title_col.markdown("### MRU Student Now")
+    logo_path = Path(__file__).parent / "assets/mrulogo.png"
+    if logo_path.exists():
+        logo_col.image(str(logo_path), width=42)
+    st.caption("Independent student project")
 
     if _signed_in:
         st.markdown(
