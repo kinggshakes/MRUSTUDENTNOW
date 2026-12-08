@@ -759,6 +759,11 @@ def _render_browse(signed_in):
 
 
 def _render_post(signed_in):
+    
+    if not signed_in:
+        st.info("Sign in to create a listing.")
+        return
+    # Existing code continues below
     import streamlit as st
 
     with st.form("create_listing", clear_on_submit=True):
@@ -805,18 +810,17 @@ def _render_post(signed_in):
 
 
 def _render_mine(signed_in):
-    import streamlit as st
+    if not signed_in:
+        st.info("Sign in to manage your listings.")
+        return
 
-    if signed_in:
-        owner = signed_in
-        st.caption(f"Showing listings posted by {owner}.")
-    else:
-        owner = st.text_input("Find listings by name", key="my_listings_owner")
-        if not owner.strip():
-            st.info("Enter the name you used when posting, or sign in.")
-            return
+    owner = signed_in
+
+    st.caption(f"Showing listings posted by {owner}.")
 
     mine = get_listings(owner=owner)
+
+    # Keep the rest of your existing function below
     if not mine:
         st.info("You have no listings yet.")
         return
