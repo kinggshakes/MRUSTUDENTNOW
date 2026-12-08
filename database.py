@@ -25,7 +25,9 @@ try:
 except Exception:  # no timezone data installed; fall back to server time
     TIMEZONE = None
 
-DB_PATH = Path(__file__).parent / "bookings.db"
+from db_config import BOOKINGS_DB
+
+DB_PATH = BOOKINGS_DB
 
 MIN_MINUTES = 15
 MAX_MINUTES = 4 * 60
