@@ -5,7 +5,10 @@ from pathlib import Path
 import streamlit as st
 import accounts
 
-DB_PATH = Path(__file__).parent / 'publishing.db'
+from db_config import PUBLISHING_DB
+
+DB_PATH = PUBLISHING_DB
+
 CATEGORIES = ['Computer Science', 'Programming', 'Mathematics', 'Science', 'Business', 'Student Life', 'Career Development', 'Campus News', 'Other']
 
 
