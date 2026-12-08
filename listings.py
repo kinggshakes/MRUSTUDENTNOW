@@ -84,7 +84,9 @@ LOCATIONS = [
     "Other",
 ]
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "listings.db")
+from db_config import LISTINGS_DB
+
+DB_PATH = str(LISTINGS_DB)
 
 # Inserted oldest-first. Browse shows newest first, so the last rows land on top.
 _SAMPLE_LISTINGS = [
