@@ -15,7 +15,9 @@ from pathlib import Path
 
 import streamlit as st
 
-DB_PATH = Path(__file__).parent / "messages.db"
+from db_config import MESSAGES_DB
+
+DB_PATH = MESSAGES_DB
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
