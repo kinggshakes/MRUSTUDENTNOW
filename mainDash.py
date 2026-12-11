@@ -12,8 +12,7 @@ import booking
 import publishing
 
 st.set_page_config(
-    page_title="MRU Student Now",
-    page_icon=str(Path(__file__).parent / "assets/mrulogo.png") if (Path(__file__).parent / "assets/mrunowlogo.svg").exists() else "🎓",
+    page_icon=str(Path(__file__).parent / "assets/mrunowlogo.svg") if (Path(__file__).parent / "assets/mrunowlogo.svg").exists() else "🎓",
     layout="wide",
     initial_sidebar_state="expanded"
 )
