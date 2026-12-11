@@ -1,15 +1,20 @@
-#"""Student articles and homepage bulletin."""
+"""Student articles and homepage bulletin."""
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 import streamlit as st
 import accounts
 
-from db_config import PUBLISHING_DB
+from demo_articles import ARTICLES
 
-DB_PATH = PUBLISHING_DB
+try:
+    from db_config import PUBLISHING_DB as DB_PATH
+except ImportError:
+    DB_PATH = Path(__file__).parent / 'data' / 'publishing.db'
 
-CATEGORIES = ['Computer Science', 'Programming', 'Mathematics', 'Science', 'Business', 'Student Life', 'Career Development', 'Campus News', 'Other']
+DB_PATH = Path(DB_PATH)
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+CATEGORIES = ['Computer Science', 'Programming', 'Mathematics', 'Science', 'Business', 'Student Life', 'Career Development', 'Campus News', 'Automotive', 'Lifestyle', 'Other']
 
 
 def connect():
@@ -20,7 +25,15 @@ def connect():
         category TEXT NOT NULL, summary TEXT NOT NULL, content TEXT NOT NULL,
         author TEXT NOT NULL, author_id TEXT NOT NULL,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
-    conn.commit()
+    # Keep a separate seed ledger so edits and deletions are respected.
+    with conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS demo_article_seeds (slug TEXT PRIMARY KEY)")
+        for slug, title, category, summary, content, author, author_id in ARTICLES:
+            added = conn.execute("INSERT OR IGNORE INTO demo_article_seeds(slug) VALUES (?)", (slug,))
+            if added.rowcount:
+                existing = conn.execute("SELECT 1 FROM articles WHERE title=? AND author_id=?", (title, author_id)).fetchone()
+                if not existing:
+                    conn.execute("INSERT INTO articles(title,category,summary,content,author,author_id) VALUES (?,?,?,?,?,?)", (title, category, summary, content.strip(), author, author_id))
     return conn
 
 
@@ -127,4 +140,3 @@ def render():
         write_article(user)
     with mine:
         my_articles(user)
- 
