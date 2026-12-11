@@ -1,4 +1,4 @@
 
 streamlit>=1.40
-extra-streamlit-components
 streamlit-calendar
+extra-streamlit-components
