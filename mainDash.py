@@ -13,7 +13,7 @@ import publishing
 
 st.set_page_config(
     page_title="MRU Student Now",
-    page_icon=str(Path(__file__).parent / "assets/mrulogo.png") if (Path(__file__).parent / "assets/mrulogo.png").exists() else "🎓",
+    page_icon=str(Path(__file__).parent / "assets/mrulogo.png") if (Path(__file__).parent / "assets/mrunowlogo.svg").exists() else "🎓",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -508,7 +508,7 @@ with st.sidebar:
 
     title_col, logo_col = st.columns([4, 1], vertical_alignment="center")
     title_col.markdown("### MRU Student Now")
-    logo_path = Path(__file__).parent / "assets/mrulogo.png"
+    logo_path = Path(__file__).parent / "assets/mrunowlogo.svg"
     if logo_path.exists():
         logo_col.image(str(logo_path), width=42)
     st.caption("Independent student project")
