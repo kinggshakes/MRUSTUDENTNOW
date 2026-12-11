@@ -35,9 +35,9 @@ st.markdown("""
 
 /* Sidebar fixed width */
 [data-testid="stSidebar"][aria-expanded="true"] {
-    width: 300px !important;
-    min-width: 300px !important;
-    max-width: 300px !important;
+    width: 4500px !important;
+    min-width: 350px !important;
+    max-width: 5000px !important;
 }
 
 /* Disable sidebar resizing */
