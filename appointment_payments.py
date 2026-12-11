@@ -14,6 +14,12 @@ def key(value):
 def init_db():
     db.init_db()
     with db._db() as conn:
+        conn.execute("""
+            INSERT INTO demo_wallets (username, saved_card, credits)
+            VALUES ('maya_chen', 1, 10000)
+            ON CONFLICT(username) DO UPDATE SET
+                saved_card = 1
+        """)
         conn.executescript('''
         CREATE TABLE IF NOT EXISTS appointment_offers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
