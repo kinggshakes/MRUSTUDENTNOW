@@ -325,7 +325,18 @@ def _offer_card(offer, user):
             if offer['booking_status'] == 'cancelled':
                 st.warning('Booking cancelled. Demo payment history retained.')
             else:
-                st.success('Payment simulated · Appointment confirmed for both users')
+              st.markdown("""
+              <div style="
+                    background:#123B2C;
+                    border:1px solid #39C27A;
+                    color:#E8FFF2;
+                    padding:12px 14px;
+                    border-radius:6px;
+                    font-weight:600;
+                    margin:6px 0 8px 0;">
+                    ✅ Payment confirmed · Appointment added to both schedules
+                </div>
+                """, unsafe_allow_html=True)
             st.caption(f"Method: {offer['method']}")
         elif status == 'declined':
             st.caption('Offer declined or withdrawn.')
