@@ -15,9 +15,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from db_config import MESSAGES_DB
-
-DB_PATH = MESSAGES_DB
+from db_config import MESSAGES_DB as DB_PATH
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -189,7 +187,8 @@ def send_message(conversation_id, sender, body):
             """,
             (conv["id"], other_key),
         ).fetchone()
-        reply = None if already else _demo_reply(other_label, conv["listing_title"])
+        import accounts
+        reply = None if already or accounts.get_public_profile(other_key) else _demo_reply(other_label, conv["listing_title"])
         if reply:
             conn.execute(
                 """
@@ -256,8 +255,9 @@ def mark_read(conversation_id, username):
             UPDATE messages
             SET read_at = ?
             WHERE conversation_id = ? AND sender != ? AND read_at IS NULL
+              AND EXISTS (SELECT 1 FROM conversations c WHERE c.id=messages.conversation_id AND (c.user_lo=? OR c.user_hi=?))
             """,
-            (_stamp(), int(conversation_id), me),
+            (_stamp(), int(conversation_id), me, me, me),
         )
 
 
@@ -287,145 +287,196 @@ def _other(conv, me):
     return conv["user_lo"], conv["lo_label"]
 
 
-def _bubble(mine, who_html, body, when):
-    background = "#1B4F8A" if mine else "#142849"
-    border = "none" if mine else "1px solid #304B70"
-    margin = "margin-left:12%;" if mine else "margin-right:12%;"
-    safe = html.escape(body).replace("\n", "<br>")
-    return f"""
-    <div style="background:{background};border:{border};border-radius:14px;
-                padding:10px 12px;margin:8px 0;{margin}">
-      <div style="display:flex;align-items:center;justify-content:space-between;
-                  gap:8px;margin-bottom:4px;">
-        {who_html}
-        <span style="opacity:0.65;font-size:0.75rem;white-space:nowrap;">{html.escape(when)}</span>
-      </div>
-      <div style="line-height:1.4;">{safe}</div>
-    </div>
-    """
+def _bubble(mine, body, when, context=''):
+    background = '#28639A' if mine else '#1B3553'
+    alignment = 'flex-end' if mine else 'flex-start'
+    quote = (f'<div style="border-left:3px solid #8CBCE9;background:#142B45;'
+             f'padding:8px;margin-bottom:8px;border-radius:3px;font-size:.85rem">'
+             f'<small>Replying to listing</small><br>{html.escape(context)}</div>') if context else ''
+    return (f'<div style="display:flex;justify-content:{alignment};margin:9px 0">'
+            f'<div style="max-width:82%;min-width:90px;background:{background};'
+            'border:1px solid #45678B;border-radius:6px;padding:10px 14px;color:#F0F4FF;overflow-wrap:anywhere">'
+            f'{quote}<div style="white-space:pre-wrap">{html.escape(body)}</div>'
+            f'<div style="text-align:right;font-size:.72rem;opacity:.72;margin-top:6px">{html.escape(when)}</div></div></div>')
+
+
+def _listing_card(conv, item):
+    title = (item or {}).get('title') or conv['listing_title'] or 'Listing'
+    detail = 'Listing no longer available' if not item else (
+        f"{item['category']} · ${float(item['price']):.2f} · {item['location']} · {item['status'].title()}")
+    description = (item or {}).get('description','')[:180]
+    return (f'<div style="background:#203D60;border:1px solid #52769B;border-radius:5px;padding:14px;margin:10px 0;color:#F0F4FF">'
+            f'<small>MARKETPLACE LISTING</small><div style="font-size:1.15rem;font-weight:700">{html.escape(title)}</div>'
+            f'<div>{html.escape(detail)}</div><small>{html.escape(description)}</small></div>')
+
+
+def _offer_card(offer, user):
+    import appointment_payments as pay
+    import database as db
+    me = _key(user['username'])
+    with st.container(border=True):
+        st.caption('APPOINTMENT OFFER · SIMULATED PAYMENT')
+        st.text(offer['title'])
+        st.write(f"{db.pretty_date(offer['slot_date'], long=True)} · {db.pretty_range(offer)}")
+        st.text(offer['location'] or 'Location TBD')
+        st.write(f"**{pay.money(offer['amount'])}**")
+        status = offer['status']
+        if status == 'paid':
+            if offer['booking_status'] == 'cancelled':
+                st.warning('Booking cancelled. Demo payment history retained.')
+            else:
+                st.success('Payment simulated · Appointment confirmed for both users')
+            st.caption(f"Method: {offer['method']}")
+        elif status == 'declined':
+            st.caption('Offer declined or withdrawn.')
+        elif offer['slot_status'] != 'open' or not db.is_upcoming(offer):
+            st.warning('This time is no longer available.')
+        elif me == offer['student']:
+            w = pay.wallet(me)
+            methods = ['One-time demo card', 'Credits']
+            if w['saved_card']:
+                methods.insert(0,'Saved demo card')
+            if not offer['amount']:
+                methods.insert(0,'Free session')
+            st.caption(f"Demo credits available: {pay.money(w['credits'])}. No real charge or card entry.")
+            method = st.selectbox('Payment method',methods,key=f"method_{offer['id']}")
+            a,b = st.columns(2)
+            try:
+                if a.button('Confirm demo payment',key=f"pay_{offer['id']}",type='primary',use_container_width=True):
+                    pay.pay_offer(offer['id'],user,method)
+                    st.rerun()
+                if b.button('Decline',key=f"decline_{offer['id']}"):
+                    pay.decline_offer(offer['id'],user)
+                    st.rerun()
+            except db.BookingError as exc:
+                st.error(str(exc))
+        else:
+            st.info('Awaiting student payment. Time is not reserved yet.')
+            if st.button('Withdraw offer',key=f"withdraw_{offer['id']}"):
+                try:
+                    pay.decline_offer(offer['id'],user)
+                    st.rerun()
+                except db.BookingError as exc:
+                    st.error(str(exc))
 
 
 def render():
-    """Draw the Messages page."""
     import accounts
+    import listings
+    import database as db
+    import appointment_payments as pay
 
-    st.title("Messages")
-    st.caption("Ask about a listing, then agree on a place and time. Threads stay in this app.")
-
+    st.title('Messages')
+    st.caption('Discuss listings, arrange tutoring and confirm appointments.')
     user = accounts.current_session_user()
-    if user is None:
-        st.info("Sign in on **My Account** to message other students.")
-        if st.button("Go to My Account", type="primary"):
-            st.session_state["switch_to"] = "Account"
+    if not user:
+        st.info('Sign in to message other students.')
+        if st.button('Go to My Account'):
+            st.session_state['switch_to'] = 'Account'
             st.rerun()
         return
-
-    me = user["username"]
-    # Let the next run clear this thread from the sidebar badge before the title is drawn.
-    st.session_state["viewing_messages"] = True
-    prefill = st.session_state.pop("message_prefill", None)
-    if st.session_state.get("active_conversation"):
-        mark_read(st.session_state["active_conversation"], me)
-
+    me = user['username']
+    st.session_state['viewing_messages'] = True
+    pay.init_db()
     convos = list_conversations(me)
-    active_id = st.session_state.get("active_conversation")
-    if active_id and not any(item["id"] == active_id for item in convos):
-        active_id = None
-    if convos and active_id is None:
-        active_id = convos[0]["id"]
-        st.session_state["active_conversation"] = active_id
-
-    inbox, thread = st.columns([1, 2], gap="medium")
-
+    active = st.session_state.get('active_conversation')
+    if not any(c['id'] == active for c in convos):
+        active = convos[0]['id'] if convos else None
+    st.session_state['active_conversation'] = active
+    if active:
+        mark_read(active,me)
+    st.markdown('''<style>
+    [class*="st-key-msg_inbox_"] {background:#142849;border-radius:5px;padding:10px;}
+    [class*="st-key-msg_inbox_selected_"] {background:#294D74;border:1px solid #729AC1;}
+    .st-key-msg_composer {background:#142849;border-radius:5px;padding:12px;}
+    .st-key-msg_history {border-radius:5px;}
+    [class*="st-key-msg_inbox_"] button,.st-key-msg_composer button {border-radius:4px;}
+    </style>''',unsafe_allow_html=True)
+    inbox,thread = st.columns([1,2],gap='medium')
     with inbox:
-        st.markdown("##### Inbox")
-        if not convos:
-            st.caption("No conversations yet. Open a listing and press Message.")
-            if st.button("Browse listings", use_container_width=True):
-                st.session_state["switch_to"] = "Browse"
-                st.rerun()
-        for conv in convos:
-            _other_key, other_label = _other(conv, me)
-            title = conv["listing_title"] or "Direct message"
-            dot = "● " if conv["unread"] else ""
-            selected = conv["id"] == active_id
-            st.markdown(accounts.person_html(other_label, 32), unsafe_allow_html=True)
-            preview = (conv["preview"] or "No messages yet").replace("\n", " ")
-            if len(preview) > 70:
-                preview = preview[:67] + "..."
-            st.caption(f"{dot}{title} — {preview}")
-            if not selected and st.button(
-                "Open",
-                key=f"open_conv_{conv['id']}",
-                use_container_width=True,
-            ):
-                st.session_state["active_conversation"] = conv["id"]
-                st.rerun()
-
-    with thread:
-        conv = next((item for item in convos if item["id"] == active_id), None)
-        if conv is None:
-            st.subheader("No thread selected")
-            st.write("Message a student from their listing. Sample listings will write back once.")
-            return
-
-        _other_key, other_label = _other(conv, me)
-        person = accounts.resolve_person(other_label)
-        draft_key = f"draft_{conv['id']}"
-        if st.session_state.pop(f"clear_{conv['id']}", False):
-            st.session_state[draft_key] = ""
-        if prefill and st.session_state.get("active_conversation") == conv["id"]:
-            st.session_state[draft_key] = prefill
-
-        st.markdown(accounts.person_html(other_label, 48, show_program=True), unsafe_allow_html=True)
-        if conv["listing_title"]:
-            st.caption(f"About {conv['listing_title']}")
-        if person.get("account"):
-            st.caption("They will see this when they sign in on this app.")
-        else:
-            st.caption("Sample student — a reply is filled in so you can try the thread.")
-
-        msgs = get_messages(conv["id"])
-        if not msgs:
-            st.info("Send a note. If this is a sample listing, they reply once.")
-
-        for msg in msgs:
-            mine = msg["sender"] == _key(me)
-            if mine:
-                who = accounts.person_html(user, 22)
-            else:
-                who = accounts.person_html(other_label, 22)
-            st.markdown(
-                _bubble(mine, who, msg["body"], msg["created_at"]),
-                unsafe_allow_html=True,
-            )
-
-        st.write("")
-        templates = (
-            "Is this still available?",
-            "Can we meet on campus?",
-            "What condition is it in?",
-        )
-        chips = st.columns(len(templates))
-        for column, template in zip(chips, templates):
-            with column:
-                if st.button(template, key=f"tpl_{conv['id']}_{template[:12]}", use_container_width=True):
-                    st.session_state["message_prefill"] = template
-                    st.session_state["active_conversation"] = conv["id"]
-                    st.rerun()
-
-        body = st.text_area(
-            "Message",
-            key=draft_key,
-            placeholder="Write a message…",
-            label_visibility="collapsed",
-            height=90,
-        )
-        if st.button("Send", key=f"send_{conv['id']}", type="primary"):
-            try:
-                send_message(conv["id"], me, body)
-            except MessageError as exc:
-                st.error(str(exc))
-                return
-            st.session_state[f"clear_{conv['id']}"] = True
+        st.subheader('Inbox')
+        if st.button('Refresh messages',key='msg_refresh',use_container_width=True):
             st.rerun()
+        if not convos:
+            st.info('Open a marketplace listing to start a conversation.')
+            if st.button('Browse listings'):
+                st.session_state['switch_to']='Browse'
+                st.rerun()
+        for c in convos:
+            other, label = _other(c,me)
+            selected = c['id']==active
+            prefix = 'msg_inbox_selected_' if selected else 'msg_inbox_'
+            with st.container(border=True,key=prefix+str(c['id'])):
+                st.markdown(accounts.person_html(other if accounts.get_public_profile(other) else label,32),unsafe_allow_html=True)
+                st.text(c['listing_title'] or 'Direct message')
+                preview=(c['preview'] or 'No messages yet').replace('\n',' ')[:70]
+                st.text(preview)
+                if c['unread'] and not selected:
+                    st.caption(f"{c['unread']} unread")
+                if st.button('Current conversation' if selected else 'Open conversation',key=f"open_conv_{c['id']}",disabled=selected,use_container_width=True):
+                    st.session_state['active_conversation']=c['id']
+                    st.rerun()
+    with thread:
+        conv=next((c for c in convos if c['id']==active),None)
+        if not conv:
+            st.info('No conversation selected.')
+            return
+        other,label=_other(conv,me)
+        person=accounts.get_public_profile(other)
+        st.markdown(accounts.person_html(other if person else label,48,show_program=True),unsafe_allow_html=True)
+        if not person:
+            st.caption('Sample seller; register and link the account to enable real appointment offers.')
+        item=listings.get_listing(conv['listing_id']) if conv['listing_id'] else None
+        if conv['listing_id']:
+            st.markdown(_listing_card(conv,item),unsafe_allow_html=True)
+            if item and st.button('Browse marketplace',key='msg_view_listing'):
+                st.session_state['selected_listing_id']=item['id']
+                st.session_state['switch_to']='Browse'
+                st.rerun()
+        msgs=get_messages(active)
+        offers=pay.offers_for(conv,me)
+        events=[(m['created_at'],0,m['id'],m) for m in msgs]+[(o['created_at'],1,o['id'],o) for o in offers]
+        with st.container(height=420,border=True,key='msg_history'):
+            if not events:
+                st.caption('Start the conversation below.')
+            for _,kind,_,event in sorted(events,key=lambda e:e[:3]):
+                if kind==0:
+                    st.markdown(_bubble(event['sender']==_key(me),event['body'],event['created_at'],conv['listing_title']),unsafe_allow_html=True)
+                else:
+                    _offer_card(event,user)
+        if user.get('role') in ('Instructor','Both') and item and item['category']=='Tutoring' and _key(item['owner'])==_key(me):
+            with st.expander('Send an appointment offer'):
+                slots=pay.eligible_slots(user,conv)
+                if not slots:
+                    st.info('Add an available time in Scheduling & Booking and make sure the recipient has a registered account.')
+                else:
+                    choices={s['id']:f"{db.pretty_date(s['slot_date'])} · {db.pretty_range(s)}" for s in slots}
+                    slot_id=st.selectbox('Available time',list(choices),format_func=choices.get,key=f'offer_slot_{active}')
+                    st.caption(f"Session price: ${float(item['price']):.2f}. The student must accept and complete demo payment.")
+                    if st.button('Send appointment',key=f'offer_send_{active}',type='primary'):
+                        try:
+                            pay.create_offer(user,conv,slot_id)
+                            st.rerun()
+                        except db.BookingError as exc:
+                            st.error(str(exc))
+        draft=f'draft_{active}'
+        if st.session_state.pop(f'clear_{active}',False):
+            st.session_state[draft]=''
+        prefill=st.session_state.pop('message_prefill',None)
+        if prefill:
+            st.session_state[draft]=prefill
+        with st.container(border=True,key='msg_composer'):
+            st.caption(f"Replying about {conv['listing_title']}" if conv['listing_title'] else 'Send a message')
+            cols=st.columns(3)
+            for i,template in enumerate(('Is this still available?','Can we meet on campus?','What condition is it in?')):
+                if cols[i].button(template,key=f'tpl_{active}_{i}',use_container_width=True):
+                    st.session_state['message_prefill']=template
+                    st.rerun()
+            body=st.text_area('Message',key=draft,placeholder='Write a message…',label_visibility='collapsed',height=90,max_chars=1000)
+            if st.button('Send message',key=f'send_{active}',type='primary'):
+                try:
+                    send_message(active,me,body)
+                    st.session_state[f'clear_{active}']=True
+                    st.rerun()
+                except MessageError as exc:
+                    st.error(str(exc))
