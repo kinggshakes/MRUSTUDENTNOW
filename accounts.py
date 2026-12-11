@@ -274,6 +274,12 @@ def login():
                 "email": user["email"],
                 "role": user["role"]
             }
+            import auth_session
+
+            auth_session.create_session(
+            st.session_state.user
+            )
+
 
             st.rerun()
 
