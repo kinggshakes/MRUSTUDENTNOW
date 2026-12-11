@@ -175,21 +175,51 @@ def pay_offer(offer_id, user, method):
 
 
 def render_account(user):
-    st.subheader('Payment details (demo)')
-    st.caption('Simulation only. Do not enter real card numbers or banking information.')
-    w = wallet(user['username'])
-    st.write('Saved card: Demo Visa •••• 4242' if w['saved_card'] else 'No demo card saved')
-    if st.button('Remove demo card' if w['saved_card'] else 'Add demo card',key='demo_card_toggle'):
-        update_wallet(user['username'],card=not w['saved_card'])
-        st.rerun()
-    st.metric('Demo credits',money(w['credits']))
-    if st.button('Add $50 demo credits',key='demo_add_credits'):
-        update_wallet(user['username'],credits=5000)
-        st.rerun()
+    st.subheader("Payment details (demo)")
+    st.caption("Simulation only. Do not enter real card numbers or banking information.")
+
+    username = key(user["username"])
+    w = wallet(username)
+
+    if username == "maya_chen":
+        st.success("Demo Visa •••• 4242 is attached to Maya's account and will always be approved for testing.")
+
+    if w["saved_card"]:
+        st.write("Saved card: Demo Visa •••• 4242")
+    else:
+        st.write("No demo card saved")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        if username != "maya_chen":
+            if st.button(
+                "Remove demo card" if w["saved_card"] else "Add demo card",
+                key="demo_card_toggle"
+            ):
+                update_wallet(username, card=not w["saved_card"])
+                st.rerun()
+
+    with col2:
+        if st.button("Add $50 demo credits", key="demo_add_credits"):
+            update_wallet(username, credits=5000)
+            st.rerun()
+
+    st.metric("Demo credits", money(wallet(username)["credits"]))
+
     with db._db() as conn:
-        rows = conn.execute("SELECT title,amount,method,paid_at FROM appointment_offers WHERE student=? AND status='paid' ORDER BY id DESC",(key(user['username']),)).fetchall()
-    st.markdown('**Simulated payment history**')
-    for row in rows:
-        st.write(f"{row['title']} · {money(row['amount'])} · {row['method']} · {row['paid_at']}")
-    if not rows:
-        st.caption('No simulated payments yet.')
+        rows = conn.execute(
+            """
+            SELECT title, amount, method, paid_at
+            FROM appointment_offers
+            WHERE student = ? AND status = 'paid'
+            ORDER BY id DESC
+            """,
+            (username,)
+        ).fetchall()
+
+    st.markdown("**Simulated payment history**")
+    if rows:
+        for row in rows:
+            st.write(f"{row['title']} · {money(row['amount'])} · {row['method']} · {row['paid_at']}")
+    else:
+        st.caption("No simulated payments yet.")
