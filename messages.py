@@ -359,7 +359,7 @@ def _offer_card(offer, user):
                 except db.BookingError as exc:
                     st.error(str(exc))
 
-
+@st.fragment(run_every="3s")
 def render():
     import accounts
     import listings
