@@ -1,32 +1,33 @@
+"""Calendar-based Scheduling & Booking page for MRU Student Now.
 
-##
-"""Scheduling & Booking page for MRU Student Now (phase 1).
+Replaces the old tabbed 'Find a session / My bookings / My availability' layout
+with one integrated calendar view.
 
-mainDash.py calls render(st.session_state.user).
-
-- Tutors (role Instructor or Both) add time slots to their Tutoring listings.
-- Any signed-in user can book an open slot and cancel their bookings.
-- Storage and booking rules live in database.py.
+- Students see their confirmed tutoring appointments.
+- Instructors see their open availability and booked sessions.
+- Appointments paid through appointment_offers automatically appear here,
+  because they are stored in bookings.db.
 """
 
-from datetime import time, timedelta
-
+from datetime import date, timedelta
 import streamlit as st
+from streamlit_calendar import calendar
 
 import accounts
 import database as db
 import listings
 
 TUTOR_ROLES = ("Instructor", "Both")
-SAME_AS_LISTING = "Same as listing"
 
 
 def render(user=None):
-    """Draw the Scheduling & Booking page."""
     db.init_db()
 
-    st.title("Scheduling & Booking")
-    st.caption("Book a tutoring session with another MRU student, or post your own times.")
+    st.title("Schedule")
+    st.caption(
+        "View your tutoring schedule in calendar form. "
+        "Instructors can add availability, and paid appointments automatically appear here."
+    )
 
     notice = st.session_state.pop("booking_notice", None)
     if notice:
@@ -34,31 +35,123 @@ def render(user=None):
 
     user = _user_info(user)
     if user is None:
-        st.info("Sign in on the **My Account** page to book a session. Here's what's open right now:")
-        _render_find(None)
+        st.info("Sign in on **My Account** to view your schedule.")
         return
 
     is_tutor = user["role"] in TUTOR_ROLES
-    names = ["Find a session", "My bookings"]
-    if is_tutor:
-        names.append("My availability")
-    tabs = st.tabs(names)
 
-    with tabs[0]:
-        _render_find(user)
-    with tabs[1]:
-        _render_my_bookings(user)
-    if is_tutor:
-        with tabs[2]:
-            _render_availability(user)
+    top_left, top_right = st.columns([3, 1], vertical_alignment="center")
+    with top_left:
+        st.markdown(
+            f"#### {user['name']}'s Schedule"
+        )
+        role_label = "Instructor / Student" if is_tutor else "Student"
+        st.caption(f"Role: {role_label}")
+    with top_right:
+        if is_tutor:
+            if st.button("Add availability", type="primary", use_container_width=True):
+                _add_availability_dialog(user)
 
+    st.markdown(_legend_html(), unsafe_allow_html=True)
 
-# -----------------------------------
-# Helpers
-# -----------------------------------
+    events = _calendar_events(user)
+
+    calendar_options = {
+        "initialView": "timeGridWeek",
+        "headerToolbar": {
+            "left": "prev,next today",
+            "center": "title",
+            "right": "timeGridWeek,timeGridDay,dayGridMonth",
+        },
+        "slotMinTime": "08:00:00",
+        "slotMaxTime": "22:00:00",
+        "allDaySlot": False,
+        "expandRows": True,
+        "nowIndicator": True,
+        "firstDay": 0,
+        "height": 820,
+        "eventTimeFormat": {
+            "hour": "numeric",
+            "minute": "2-digit",
+            "meridiem": "short"
+        },
+    }
+
+    custom_css = """
+    .fc {
+        background: transparent;
+        color: #EAF2FF;
+        border-radius: 8px;
+    }
+    .fc-theme-standard td,
+    .fc-theme-standard th,
+    .fc-theme-standard .fc-scrollgrid {
+        border-color: #294766 !important;
+    }
+    .fc .fc-toolbar-title {
+        color: #F2F7FF;
+        font-size: 1.8rem !important;
+        font-weight: 700;
+    }
+    .fc .fc-button {
+        background: #345B84 !important;
+        border: 1px solid #4F77A0 !important;
+        color: white !important;
+        border-radius: 6px !important;
+        box-shadow: none !important;
+    }
+    .fc .fc-button:hover {
+        background: #4472A3 !important;
+    }
+    .fc .fc-button-primary:not(:disabled).fc-button-active {
+        background: #5A8FC7 !important;
+        border-color: #7EA9D6 !important;
+    }
+    .fc .fc-col-header-cell-cushion,
+    .fc .fc-timegrid-axis-cushion,
+    .fc .fc-timegrid-slot-label-cushion {
+        color: #D8E8FF !important;
+        font-weight: 600;
+    }
+    .fc .fc-daygrid-day-number,
+    .fc .fc-col-header-cell-cushion {
+        text-decoration: none !important;
+    }
+    .fc .fc-timegrid-now-indicator-line {
+        border-color: #FF4D4D !important;
+        border-width: 2px !important;
+    }
+    .fc .fc-timegrid-now-indicator-arrow {
+        border-top-color: #FF4D4D !important;
+        border-bottom-color: #FF4D4D !important;
+    }
+    .fc .fc-day-today {
+        background: rgba(111, 170, 232, 0.08) !important;
+    }
+    """
+
+    state = calendar(
+        events=events,
+        options=calendar_options,
+        custom_css=custom_css,
+        key=f"schedule_calendar_{user['username']}"
+    )
+
+    event_click = None
+    if isinstance(state, dict):
+        event_click = state.get("eventClick")
+
+    if event_click and event_click.get("event"):
+        event = event_click["event"]
+        props = event.get("extendedProps", {})
+        _render_event_details(props, user)
+
+    st.divider()
+    st.subheader("Upcoming sessions")
+    _render_upcoming_list(user)
+
 
 def _user_info(user):
-    """Normalise the user dict from accounts.py, or None if signed out."""
     if not isinstance(user, dict) or not user.get("username"):
         return None
     return {
@@ -74,279 +167,212 @@ def _money(price):
     return "Free" if price == 0 else f"${price:.2f}"
 
 
-def _sync_listing(listing_id):
-    """Mark a tutoring listing booked when every upcoming slot is taken."""
-    listing = listings.get_listing(listing_id)
-    if not listing or listing["status"] == "closed":
-        return
-    open_count, booked_count = db.slot_counts(listing_id)
-    status = "booked" if booked_count and not open_count else "available"
-    if status != listing["status"]:
-        try:
-            listings.set_listing_status(listing_id, status)
-        except listings.ListingError:
-            pass
+def _legend_html():
+    return """
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 18px 0;">
+        <div style="background:#8EC5FF;color:#0F2740;padding:6px 10px;border-radius:6px;font-weight:600;">
+            Open availability
+        </div>
+        <div style="background:#4D8FD1;color:white;padding:6px 10px;border-radius:6px;font-weight:600;">
+            Your booked tutoring session
+        </div>
+        <div style="background:#4FB899;color:white;padding:6px 10px;border-radius:6px;font-weight:600;">
+            Your confirmed booking
+        </div>
+    </div>
+    """
 
 
-def _finish(message):
-    st.session_state["booking_notice"] = message
-    st.rerun()
+def _calendar_events(user):
+    events = []
+    me = user["username"]
+    is_tutor = user["role"] in TUTOR_ROLES
 
-
-# -----------------------------------
-# Dialogs
-# -----------------------------------
-
-@st.dialog("Confirm booking")
-def _confirm_booking(slot, user):
-    st.markdown(accounts.person_html(slot["tutor_name"], 48, show_program=True), unsafe_allow_html=True)
-    st.markdown(f"**{slot['listing_title']}**")
-    st.write(f"{db.pretty_date(slot['slot_date'], long=True)} · {db.pretty_range(slot)}")
-    st.write(f"📍 {slot['location'] or 'Location TBD'} · {_money(slot.get('price'))}")
-
-    note = st.text_area(
-        "Note for your tutor (optional)",
-        placeholder="What do you want to work on?",
-        max_chars=500,
-    )
-
-    if st.button("Confirm booking", type="primary", use_container_width=True):
-        try:
-            db.book_slot(slot["id"], user["username"], user["name"], user["email"], note)
-        except db.BookingError as exc:
-            st.error(str(exc))
-            return
-        _sync_listing(slot["listing_id"])
-        _finish(
-            f"Booked {slot['listing_title']} on "
-            f"{db.pretty_date(slot['slot_date'])} at {db.pretty_time(slot['start_time'])}."
-        )
-
-
-@st.dialog("Cancel session")
-def _confirm_cancel(row, user, as_tutor):
-    st.markdown(f"**{row['listing_title']}**")
-    st.write(f"{db.pretty_date(row['slot_date'], long=True)} · {db.pretty_range(row)}")
-    if as_tutor:
-        st.warning(f"{row['student_name']}'s booking will be cancelled and this time removed.")
-    else:
-        st.write("This time will open up for other students.")
-
-    keep, cancel = st.columns(2)
-    if keep.button("Keep it", use_container_width=True):
-        st.rerun()
-    if cancel.button("Cancel session", type="primary", use_container_width=True):
-        try:
-            listing_id = db.cancel_booking(row["booking_id"], user["username"])
-        except db.BookingError as exc:
-            st.error(str(exc))
-            return
-        _sync_listing(listing_id)
-        _finish("Session cancelled.")
-
-
-# -----------------------------------
-# Find a session
-# -----------------------------------
-
-def _render_find(user):
-    slots = db.get_open_slots(exclude_username=user["username"] if user else None)
-
-    # Attach live listing info and hide slots whose listing was closed or deleted.
-    cache, shown = {}, []
-    for slot in slots:
-        lid = slot["listing_id"]
-        if lid not in cache:
-            cache[lid] = listings.get_listing(lid)
-        listing = cache[lid]
-        if not listing or listing["status"] == "closed":
-            continue
-        slot["listing_title"] = listing["title"]
-        slot["price"] = listing["price"]
-        shown.append(slot)
-
-    if not shown:
-        st.info("No open sessions right now. Check back soon.")
-        return
-
-    search_col, subject_col = st.columns([2, 1])
-    query = search_col.text_input(
-        "Search", placeholder="Calculus, tutor name, location...", key="booking_search"
-    )
-    subjects = ["All"] + sorted({slot["listing_title"] for slot in shown})
-    subject = subject_col.selectbox("Subject", subjects, key="booking_subject")
-
-    if subject != "All":
-        shown = [s for s in shown if s["listing_title"] == subject]
-    if query.strip():
-        needle = query.strip().lower()
-        shown = [
-            s for s in shown
-            if needle in s["listing_title"].lower()
-            or needle in s["tutor_name"].lower()
-            or needle in s["location"].lower()
-        ]
-
-    st.write(f"{len(shown)} open session{'s' if len(shown) != 1 else ''}")
-    if not shown:
-        st.info("No sessions match that search.")
-        return
-
-    current_day = None
-    for slot in shown:
-        if slot["slot_date"] != current_day:
-            current_day = slot["slot_date"]
-            st.subheader(db.pretty_date(current_day, long=True))
-
-        with st.container(border=True):
-            info, action = st.columns([4, 1], vertical_alignment="center")
-            info.markdown(accounts.person_html(slot["tutor_name"], 32), unsafe_allow_html=True)
-            info.markdown(f"**{slot['listing_title']}**")
-            info.caption(
-                f"{db.pretty_range(slot)} · {slot['location'] or 'Location TBD'} · "
-                f"{_money(slot['price'])}"
+    # Tutor-side slots
+    if is_tutor:
+        for slot in db.get_tutor_slots(me):
+            if slot["status"] == "cancelled":
+                continue
+            color = "#8EC5FF" if slot["status"] == "open" else "#4D8FD1"
+            text = "#0F2740" if slot["status"] == "open" else "#FFFFFF"
+            title = (
+                f"{slot['listing_title']} · Open"
+                if slot["status"] == "open"
+                else f"{slot['listing_title']} · {slot.get('student_name') or 'Booked'}"
             )
-            with action:
-                clicked = st.button(
-                    "Book",
-                    key=f"book_{slot['id']}",
-                    type="primary",
-                    disabled=user is None,
-                    use_container_width=True,
+
+            events.append({
+                "id": f"slot_{slot['id']}",
+                "title": title,
+                "start": f"{slot['slot_date']}T{slot['start_time']}:00",
+                "end": f"{slot['slot_date']}T{slot['end_time']}:00",
+                "backgroundColor": color,
+                "borderColor": color,
+                "textColor": text,
+                "extendedProps": {
+                    "kind": "slot",
+                    "slot_id": slot["id"],
+                    "listing_id": slot["listing_id"],
+                    "listing_title": slot["listing_title"],
+                    "status": slot["status"],
+                    "location": slot["location"],
+                    "student_name": slot.get("student_name"),
+                    "tutor_name": slot["tutor_name"],
+                    "slot_date": slot["slot_date"],
+                    "start_time": slot["start_time"],
+                    "end_time": slot["end_time"],
+                }
+            })
+
+    # Student-side confirmed bookings
+    for booking in db.get_student_bookings(me):
+        if booking["status"] != "confirmed":
+            continue
+        if not db.is_upcoming(booking):
+            continue
+
+        events.append({
+            "id": f"booking_{booking['id']}",
+            "title": f"{booking['listing_title']} · {booking['tutor_name']}",
+            "start": f"{booking['slot_date']}T{booking['start_time']}:00",
+            "end": f"{booking['slot_date']}T{booking['end_time']}:00",
+            "backgroundColor": "#4FB899",
+            "borderColor": "#4FB899",
+            "textColor": "#FFFFFF",
+            "extendedProps": {
+                "kind": "booking",
+                "booking_id": booking["id"],
+                "listing_id": booking["listing_id"],
+                "listing_title": booking["listing_title"],
+                "location": booking["location"],
+                "student_name": booking["student_name"],
+                "tutor_name": booking["tutor_name"],
+                "slot_date": booking["slot_date"],
+                "start_time": booking["start_time"],
+                "end_time": booking["end_time"],
+                "note": booking.get("note", ""),
+            }
+        })
+
+    return events
+
+
+def _render_event_details(props, user):
+    st.markdown("### Selected event")
+
+    kind = props.get("kind")
+    st.markdown(f"**{props.get('listing_title', 'Session')}**")
+    st.caption(
+        f"{db.pretty_date(props['slot_date'], long=True)} · "
+        f"{db.pretty_time(props['start_time'])} – {db.pretty_time(props['end_time'])}"
+    )
+    st.write(f"📍 {props.get('location') or 'Location TBD'}")
+
+    if kind == "slot":
+        if props.get("status") == "open":
+            st.info("This is open availability.")
+            if st.button(
+                "Remove availability",
+                key=f"remove_slot_{props['slot_id']}",
+                use_container_width=True
+            ):
+                try:
+                    db.remove_slot(props["slot_id"], user["username"])
+                    st.session_state["booking_notice"] = "Availability removed."
+                    st.rerun()
+                except db.BookingError as exc:
+                    st.error(str(exc))
+        else:
+            st.success(
+                f"Booked by {props.get('student_name') or 'a student'}."
+            )
+
+    elif kind == "booking":
+        st.success(f"Tutor: {props.get('tutor_name')}")
+        if props.get("note"):
+            st.caption(f"Note: {props['note']}")
+
+
+def _render_upcoming_list(user):
+    me = user["username"]
+    is_tutor = user["role"] in TUTOR_ROLES
+
+    shown = False
+
+    if is_tutor:
+        tutor_slots = [s for s in db.get_tutor_slots(me) if db.is_upcoming(s)]
+        for row in tutor_slots[:8]:
+            shown = True
+            with st.container(border=True):
+                st.markdown(f"**{row['listing_title']}**")
+                st.caption(
+                    f"{db.pretty_date(row['slot_date'])} · {db.pretty_range(row)} · "
+                    f"{row['location'] or 'Location TBD'}"
                 )
-            if clicked:
-                _confirm_booking(slot, user)
+                if row["status"] == "open":
+                    st.info("Open availability")
+                else:
+                    st.success(f"Booked by {row.get('student_name') or 'student'}")
 
-
-# -----------------------------------
-# My bookings (student side)
-# -----------------------------------
-
-def _render_my_bookings(user):
-    rows = db.get_student_bookings(user["username"])
-    upcoming = [r for r in rows if r["status"] == "confirmed" and db.is_upcoming(r)]
-    history = [r for r in rows if r not in upcoming]
-
-    st.subheader("Upcoming")
-    if not upcoming:
-        st.info("No upcoming sessions. Book one in **Find a session**.")
-
-    for row in upcoming:
+    student_bookings = [
+        b for b in db.get_student_bookings(me)
+        if b["status"] == "confirmed" and db.is_upcoming(b)
+    ]
+    for row in student_bookings[:8]:
+        shown = True
         with st.container(border=True):
-            info, action = st.columns([4, 1], vertical_alignment="center")
-            info.markdown(accounts.person_html(row["tutor_name"], 32), unsafe_allow_html=True)
-            info.markdown(f"**{row['listing_title']}**")
-            info.caption(
+            st.markdown(f"**{row['listing_title']}**")
+            st.caption(
                 f"{db.pretty_date(row['slot_date'])} · {db.pretty_range(row)} · "
                 f"{row['location'] or 'Location TBD'}"
             )
-            if row["note"]:
-                info.caption(f"Your note: {row['note']}")
-            with action:
-                clicked = st.button(
-                    "Cancel", key=f"cancel_student_{row['id']}", use_container_width=True
-                )
-            if clicked:
-                _confirm_cancel({**row, "booking_id": row["id"]}, user, as_tutor=False)
+            st.write(f"Tutor: {row['tutor_name']}")
 
-    if history:
-        with st.expander(f"Past and cancelled ({len(history)})"):
-            for row in reversed(history):
-                if row["status"] == "cancelled":
-                    label = f"Cancelled by {row['cancelled_by'] or 'someone'}"
-                else:
-                    label = "Done"
-                st.write(
-                    f"{db.pretty_date(row['slot_date'])} · {db.pretty_range(row)} · "
-                    f"**{row['listing_title']}** with {row['tutor_name']} — {label}"
-                )
+    if not shown:
+        st.info("No upcoming items on your schedule yet.")
 
 
-# -----------------------------------
-# My availability (tutor side)
-# -----------------------------------
-
-def _render_availability(user):
-    mine = [
-        listing
-        for listing in listings.get_listings(owner=user["username"], category="Tutoring")
-        if listing["status"] != "closed"
+@st.dialog("Add availability")
+def _add_availability_dialog(user):
+    owned = listings.get_listings(owner=user["username"])
+    tutoring = [
+        item for item in owned
+        if item["category"] == "Tutoring" and item["status"] != "closed"
     ]
-    if not mine:
-        st.info(
-            "Post a **Tutoring** listing on the **Browse Listings** page first, "
-            "then come back here to add times."
-        )
+
+    if not tutoring:
+        st.info("Create a Tutoring listing first before adding schedule availability.")
         return
 
-    st.subheader("Add availability")
-    by_label = {f"{item['title']} (#{item['id']})": item for item in mine}
-    today = db.now_local().date()
+    selected_id = st.selectbox(
+        "Tutoring listing",
+        [item["id"] for item in tutoring],
+        format_func=lambda x: next(i["title"] for i in tutoring if i["id"] == x)
+    )
+    listing = next(item for item in tutoring if item["id"] == selected_id)
 
-    with st.form("add_slots"):
-        label = st.selectbox("Tutoring listing", list(by_label))
+    c1, c2 = st.columns(2)
+    slot_date = c1.date_input("Date", value=date.today())
+    start_time = c1.time_input("Start time", value=db.now_local().replace(hour=13, minute=0).time())
+    end_time = c2.time_input("End time", value=db.now_local().replace(hour=14, minute=0).time())
 
-        day_col, start_col, end_col = st.columns(3)
-        day = day_col.date_input(
-            "Date", value=today, min_value=today, max_value=today + timedelta(days=180)
-        )
-        start = start_col.time_input("Start", value=time(16, 0), step=timedelta(minutes=15))
-        end = end_col.time_input("End", value=time(17, 0), step=timedelta(minutes=15))
+    location = st.text_input("Location", value=listing.get("location") or "MRU campus")
+    repeat_weeks = st.number_input("Repeat weekly for", min_value=1, max_value=12, value=1, step=1)
 
-        location_col, repeat_col = st.columns(2)
-        location = location_col.selectbox("Location", [SAME_AS_LISTING] + listings.LOCATIONS)
-        repeat = repeat_col.number_input(
-            "Repeat weekly for (weeks)", min_value=1, max_value=db.MAX_REPEAT_WEEKS, value=1
-        )
-        submitted = st.form_submit_button("Add availability", type="primary")
-
-    if submitted:
-        listing = by_label[label]
-        where = listing["location"] if location == SAME_AS_LISTING else location
+    if st.button("Save availability", type="primary", use_container_width=True):
         try:
-            ids = db.create_slots(
-                listing["id"], listing["title"], user["username"], user["name"],
-                day, start, end, where, repeat,
+            db.create_slots(
+                listing_id=listing["id"],
+                listing_title=listing["title"],
+                tutor_username=user["username"],
+                tutor_name=user["name"],
+                slot_date=slot_date,
+                start_time=start_time.strftime("%H:%M"),
+                end_time=end_time.strftime("%H:%M"),
+                location=location,
+                repeat_weeks=repeat_weeks,
             )
+            st.session_state["booking_notice"] = "Availability added to your schedule."
+            st.rerun()
         except db.BookingError as exc:
-            st.error(str(exc))
-        else:
-            _sync_listing(listing["id"])
-            _finish(f"Added {len(ids)} time slot{'s' if len(ids) != 1 else ''}.")
-
-    st.subheader("Your upcoming times")
-    slots = db.get_tutor_slots(user["username"])
-    if not slots:
-        st.caption("No upcoming times yet.")
-        return
-
-    for slot in slots:
-        with st.container(border=True):
-            info, action = st.columns([4, 1], vertical_alignment="center")
-            info.markdown(
-                f"**{db.pretty_date(slot['slot_date'])} · {db.pretty_range(slot)}** — "
-                f"{slot['listing_title']}"
-            )
-            if slot["status"] == "open":
-                info.caption(f"Open · {slot['location'] or 'Location TBD'}")
-                with action:
-                    if st.button("Remove", key=f"remove_{slot['id']}", use_container_width=True):
-                        try:
-                            listing_id = db.remove_slot(slot["id"], user["username"])
-                        except db.BookingError as exc:
-                            st.error(str(exc))
-                        else:
-                            _sync_listing(listing_id)
-                            _finish("Time slot removed.")
-            else:
-                contact = f" · {slot['student_email']}" if slot["student_email"] else ""
-                info.markdown(accounts.person_html(slot["student_name"], 32), unsafe_allow_html=True)
-                info.caption(f"Booked{contact}")
-                if slot["note"]:
-                    info.caption(f"Note: {slot['note']}")
-                with action:
-                    clicked = st.button(
-                        "Cancel", key=f"cancel_tutor_{slot['id']}", use_container_width=True
-                    )
-                if clicked:
-                    _confirm_cancel(slot, user, as_tutor=True)
+            st.error(str(exc)))
