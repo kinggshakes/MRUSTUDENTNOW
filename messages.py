@@ -463,7 +463,21 @@ def render():
                 else:
                     choices={s['id']:f"{db.pretty_date(s['slot_date'])} · {db.pretty_range(s)}" for s in slots}
                     slot_id=st.selectbox('Available time',list(choices),format_func=choices.get,key=f'offer_slot_{active}')
-                    st.caption(f"Session price: ${float(item['price']):.2f}. The student must accept and complete demo payment.")
+                    st.markdown(f"""
+                    <div style="
+                        background:#17304C;
+                        border:1px solid #4F77A0;
+                        border-radius:6px;
+                        padding:10px 12px;
+                        margin:8px 0;">
+                        <div style="font-weight:700;color:#EAF2FF;">
+                            Session price: ${float(item['price']):.2f}
+                        </div>
+                        <div style="font-size:0.9rem;color:#D2E4FA;">
+                            The student will confirm the appointment with a simulated payment.
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
                     if st.button('Send appointment',key=f'offer_send_{active}',type='primary'):
                         try:
                             pay.create_offer(user,conv,slot_id)
