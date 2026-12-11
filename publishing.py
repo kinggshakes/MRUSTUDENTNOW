@@ -28,7 +28,11 @@ def connect():
     # Keep a separate seed ledger so edits and deletions are respected.
     with conn:
         conn.execute("CREATE TABLE IF NOT EXISTS demo_article_seeds (slug TEXT PRIMARY KEY)")
-        for slug, title, category, summary, content, author, author_id in ARTICLES:
+        for slug, title, category, summary, author, author_id, content in ARTICLES:
+            # Repair only rows inserted with the previous incorrect field order.
+            conn.execute("""UPDATE articles SET content=?, author=?, author_id=?
+                WHERE title=? AND content=? AND author=? AND author_id=?""",
+                (content.strip(), author, author_id, title, author, author_id, content))
             added = conn.execute("INSERT OR IGNORE INTO demo_article_seeds(slug) VALUES (?)", (slug,))
             if added.rowcount:
                 existing = conn.execute("SELECT 1 FROM articles WHERE title=? AND author_id=?", (title, author_id)).fetchone()
