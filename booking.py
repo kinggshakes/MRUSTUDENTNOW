@@ -375,4 +375,4 @@ def _add_availability_dialog(user):
             st.session_state["booking_notice"] = "Availability added to your schedule."
             st.rerun()
         except db.BookingError as exc:
-            st.error(str(exc)))
+            st.error(str(exc))
