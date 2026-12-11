@@ -525,7 +525,9 @@ with st.sidebar:
 
     for page in pages:
         st.page_link(page, use_container_width=True)
-
+        
+with st.sidebar:
+    
        with st.container(key="signout"):
 
         if _signed_in:
