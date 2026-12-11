@@ -526,7 +526,26 @@ with st.sidebar:
     for page in pages:
         st.page_link(page, use_container_width=True)
 
-    with st.container(key="signout"):
+       with st.container(key="signout"):
+
+        if _signed_in:
+
+            if st.button(
+                "Sign Out",
+                icon=":material/logout:",
+                use_container_width=True
+            ):
+                st.session_state.clear()
+                st.switch_page(home_page)
+
+        else:
+
+            if st.button(
+                "Sign In",
+                icon=":material/login:",
+                use_container_width=True
+            ):
+                st.switch_page(account_page)
 
         if st.button(
             "Sign Out",
