@@ -10,36 +10,49 @@ import listings
 def key(value):
     return str(value or '').strip().lower()
 
-
 def init_db():
+
     db.init_db()
+
     with db._db() as conn:
+
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS appointment_offers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER NOT NULL,
+                slot_id INTEGER NOT NULL REFERENCES slots(id),
+                tutor TEXT NOT NULL,
+                student TEXT NOT NULL,
+                title TEXT NOT NULL,
+                amount INTEGER NOT NULL CHECK(amount >= 0),
+                status TEXT NOT NULL DEFAULT 'pending',
+                booking_id INTEGER REFERENCES bookings(id),
+                method TEXT,
+                created_at TEXT NOT NULL,
+                paid_at TEXT
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS one_pending_offer
+            ON appointment_offers(conversation_id, slot_id)
+            WHERE status = 'pending';
+
+            CREATE TABLE IF NOT EXISTS demo_wallets (
+                username TEXT PRIMARY KEY,
+                saved_card INTEGER NOT NULL DEFAULT 0,
+                credits INTEGER NOT NULL DEFAULT 0
+                    CHECK(credits >= 0)
+            );
+        """)
+
+        # Initialize Maya's demo payment card
         conn.execute("""
-            INSERT INTO demo_wallets (username, saved_card, credits)
+            INSERT INTO demo_wallets (
+                username, saved_card, credits
+            )
             VALUES ('maya_chen', 1, 10000)
             ON CONFLICT(username) DO UPDATE SET
                 saved_card = 1
         """)
-        conn.executescript('''
-        CREATE TABLE IF NOT EXISTS appointment_offers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            conversation_id INTEGER NOT NULL,
-            slot_id INTEGER NOT NULL REFERENCES slots(id),
-            tutor TEXT NOT NULL, student TEXT NOT NULL,
-            title TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
-            status TEXT NOT NULL DEFAULT 'pending',
-            booking_id INTEGER REFERENCES bookings(id), method TEXT,
-            created_at TEXT NOT NULL, paid_at TEXT
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS one_pending_offer
-            ON appointment_offers(conversation_id, slot_id) WHERE status='pending';
-        CREATE TABLE IF NOT EXISTS demo_wallets (
-            username TEXT PRIMARY KEY, saved_card INTEGER NOT NULL DEFAULT 0,
-            credits INTEGER NOT NULL DEFAULT 0 CHECK(credits >= 0)
-        );
-        ''')
-
-
 def money(cents):
     return f'${cents / 100:.2f}'
 
