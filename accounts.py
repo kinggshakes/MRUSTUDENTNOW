@@ -451,6 +451,10 @@ def profile():
         )
 
         st.success("Profile updated successfully.")
+    
+    st.divider()
+    import appointment_payments
+    appointment_payments.render_account(user)
 # -----------------------------------
 # Profile pictures and public names
 # -----------------------------------
